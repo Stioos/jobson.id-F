@@ -123,6 +123,27 @@ export function getStoredPortalChoice(): string {
   }
 }
 
+export function syncStoredPortalChoice(choiceId: string) {
+  const matched = PORTAL_OPTIONS.find((opt) => opt.id === choiceId);
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SELECTED_PORTAL_KEY, choiceId);
+      window.localStorage.setItem("webuos-agent-role", "organization");
+      portalChoiceListeners.forEach((l) => l());
+    }
+  } catch {
+    // ignore storage failures
+  }
+  if (matched) {
+    saveUserData({
+      accountType: "employer",
+      professionalRole: matched.professionalRole,
+      businessIntent: matched.businessIntent,
+    });
+  }
+  return matched;
+}
+
 export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionScreenProps = {}) {
   const { navigate, setRole, portal: activePortal } = useNav();
   const { user, setUser } = useAuth();
@@ -145,24 +166,37 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
   const handleSelectPortal = (option: PortalOption) => {
     setIsNavigating(option.id);
 
-    try {
-      window.localStorage.setItem(SELECTED_PORTAL_KEY, option.id);
-      // Keep organization mode active so the Business & Verification flow stays visible for every portal choice
-      window.localStorage.setItem("webuos-agent-role", "organization");
-      portalChoiceListeners.forEach((l) => l());
-    } catch {
-      // ignore storage failures
-    }
-
+    syncStoredPortalChoice(option.id);
     setRole(option.userRole);
     if (user) {
       setUser({ ...user, role: option.userRole });
     }
-    saveUserData({
-      accountType: "employer",
-      professionalRole: option.professionalRole,
-      businessIntent: option.businessIntent,
-    });
+
+    if (option.id === "training-admin") {
+      toast.success("Training & Admin Portal selected — opening Authorized Training Centre Partner registration…");
+      setTimeout(() => {
+        setIsNavigating(null);
+        if (onNavigate) {
+          onNavigate("training-centre-registration");
+        } else {
+          navigate("public", "partner-apply/training-centre");
+        }
+      }, 200);
+      return;
+    }
+
+    if (option.id === "recruiter") {
+      toast.success("Recruiter Portal selected — opening Recruitment & Staffing Partner registration…");
+      setTimeout(() => {
+        setIsNavigating(null);
+        if (onNavigate) {
+          onNavigate("recruitment-registration");
+        } else {
+          navigate("public", "partner-apply/recruitment");
+        }
+      }, 200);
+      return;
+    }
 
     toast.success(`${option.title} selected — opening Business Profile…`);
 

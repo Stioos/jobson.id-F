@@ -5,7 +5,7 @@ import { useForm, Controller, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNav } from "@/lib/store";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/common";
+import { getStoredUser } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -15,74 +15,130 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Progress } from "@/components/ui/progress";
 import {
-  Building2, GraduationCap, Wrench, Cpu, Brain, Users2,
-  ArrowRight, ArrowLeft, CheckCircle2, FileText, Sparkles,
-  Save, Send, User, Wallet, MapPin, Briefcase, FileCheck,
-  AlertCircle, Info,
+  Popover, PopoverContent, PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
+} from "@/components/ui/command";
+import {
+  ArrowRight, ArrowLeft, CheckCircle2, FileText,
+  Save, Send, User, FileCheck,
+  AlertCircle, LogOut, Upload, Check, ChevronsUpDown, X,
 } from "lucide-react";
-import { MODEL_LABELS, LEAD_SOURCES, programs } from "@/lib/partner-data";
-import type { PartnerModel } from "@/lib/partner-types";
+import { MODEL_LABELS, LEAD_SOURCES, programs, partnerApplications } from "@/lib/partner-data";
+import type { PartnerApplication, PartnerModel } from "@/lib/partner-types";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+export type PartnerApplyFlow = "training-centre" | "recruitment" | "general";
+
+export interface PublicPartnerApplyProps {
+  flow?: PartnerApplyFlow;
+  embedded?: boolean;
+  onContinue?: () => void;
+  onExit?: () => void;
+}
+
+const optionalNonNegNumber = z.preprocess(
+  (val) =>
+    val === "" || val === null || val === undefined || (typeof val === "number" && Number.isNaN(val))
+      ? undefined
+      : Number(val),
+  z.number().min(0, "Enter a value of 0 or more").optional()
+);
 
 // ─────────────────────────────────────────────────────────────
 // Schema (whole form) — each step validates its own subset
 // ─────────────────────────────────────────────────────────────
 const schema = z.object({
-  // Step 1: Model
+  // Implicit model (Model step removed; set per flow)
   model: z.enum(["CENTRE", "COLLEGE", "SERVICE", "TECHNOLOGY", "AI", "RECRUITMENT"]),
 
-  // Step 2: Basic info
+  // Step 1: Basics + Profile
   applicantName: z.string().min(2, "Enter your full name"),
   email: z.string().email("Enter a valid email"),
   phone: z.string().min(10, "Enter a valid phone number"),
   designation: z.string().min(2, "Enter your designation"),
-
-  // Step 3: Organization
   organizationName: z.string().min(2, "Enter organization name"),
   legalName: z.string().min(2, "Enter legal name"),
   organizationType: z.string().min(2, "Select an organization type"),
   registrationNumber: z.string().optional(),
   gstNumber: z.string().optional(),
   website: z.string().optional(),
-  establishedYear: z.coerce.number().min(1950, "Enter a valid year").max(new Date().getFullYear(), "Year cannot be in the future"),
+  establishedYear: z.coerce
+    .number()
+    .min(1950, "Enter a valid year")
+    .max(new Date().getFullYear(), "Year cannot be in the future"),
   headquarterCity: z.string().min(2, "Enter HQ city"),
   headquarterState: z.string().min(2, "Enter HQ state"),
 
-  // Step 4: Financial
-  annualRevenue: z.coerce.number().min(0, "Enter a valid amount"),
-  fundingSource: z.string().min(2, "Select a funding source"),
-  bankAccountName: z.string().min(2, "Enter bank account name"),
-  bankAccountNumber: z.string().min(8, "Enter a valid account number"),
-  bankIfsc: z.string().min(6, "Enter a valid IFSC code"),
-  panNumber: z.string().min(6, "Enter a valid PAN"),
-
-  // Step 5: Territory
-  territoryType: z.enum(["exclusive", "non-exclusive"]),
-  primaryCity: z.string().min(2, "Enter primary city"),
-  primaryState: z.string().min(2, "Enter primary state"),
+  // Step 2 (removed): Financial + Territory (kept optional for backward compatibility)
+  annualRevenue: z.coerce.number().min(0).optional(),
+  fundingSource: z.string().optional(),
+  bankAccountName: z.string().optional(),
+  bankAccountNumber: z.string().optional(),
+  bankIfsc: z.string().optional(),
+  panNumber: z.string().optional(),
+  territoryType: z.enum(["exclusive", "non-exclusive"]).optional(),
+  primaryCity: z.string().optional(),
+  primaryState: z.string().optional(),
   additionalCities: z.string().optional(),
   centreAddress: z.string().optional(),
 
-  // Step 6: Experience
+  // Step 2: Experience
   yearsInBusiness: z.coerce.number().min(0, "Enter years in business"),
   teamSize: z.coerce.number().min(1, "Enter team size"),
   priorTrainingExperience: z.string().min(10, "Tell us about your prior experience"),
   relevantClients: z.string().optional(),
   references: z.string().optional(),
+  // Step 2 (Recruitment Partner extensions — optional)
+  recruiterExperienceYears: optionalNonNegNumber,
+  itRecruitmentExperienceYears: optionalNonNegNumber,
+  nonItRecruitmentExperienceYears: optionalNonNegNumber,
+  recruitmentSpecializations: z.array(z.string()).optional(),
+  industryExpertise: z.array(z.string()).optional(),
+  jobRolesHandled: z.array(z.string()).optional(),
+  recruitmentModels: z.array(z.string()).optional(),
+  totalCandidatesSourced: optionalNonNegNumber,
+  totalCandidatesScreened: optionalNonNegNumber,
+  totalInterviewsCoordinated: optionalNonNegNumber,
+  successfulPlacements: optionalNonNegNumber,
+  avgMonthlyHiringCapacity: optionalNonNegNumber,
+  // Step 2 (Training Centre Partner extensions — optional)
+  trainingExperienceYears: optionalNonNegNumber,
+  totalStudentsTrained: optionalNonNegNumber,
+  totalBatchesCompleted: optionalNonNegNumber,
+  avgStudentsPerBatch: optionalNonNegNumber,
+  trainingProgramsDeliveredCount: optionalNonNegNumber,
+  trainingDomains: z.array(z.string()).optional(),
+  trainingModes: z.array(z.string()).optional(),
+  studentsCompletedTraining: optionalNonNegNumber,
+  studentsReceivingPlacementSupport: optionalNonNegNumber,
+  studentsSuccessfullyPlaced: optionalNonNegNumber,
+  industryInternshipsProvided: optionalNonNegNumber,
 
-  // Step 7: Model-specific
-  preferredPrograms: z.array(z.string()).min(1, "Select at least one program"),
+  // Step 4: Centre / Hiring + Documents & Declarations
+  preferredPrograms: z.array(z.string()).min(1, "Select at least one option"),
   expectedMonthlyEnrollments: z.coerce.number().min(0).optional(),
-  preferredLeadSources: z.array(z.string()).min(1, "Select at least one lead source"),
+  preferredLeadSources: z.array(z.string()).min(1, "Select at least one source"),
   modelSpecificNotes: z.string().optional(),
-
-  // Step 8: Documents & Declarations
+  centreAreaSqFt: z.coerce.number().min(0).optional(),
+  classroomsCount: z.coerce.number().min(0).optional(),
+  labsCount: z.coerce.number().min(0).optional(),
+  workstationsCount: z.coerce.number().min(0).optional(),
+  seatingCapacity: z.coerce.number().min(0).optional(),
+  facultyCount: z.coerce.number().min(0).optional(),
+  hiringServices: z.array(z.string()).optional(),
+  recruiterSeats: z.coerce.number().min(0).optional(),
   hasGstCertificate: z.boolean(),
   hasBusinessRegistration: z.boolean(),
   hasInsurance: z.boolean(),
+  hasPremisesProof: z.boolean().optional(),
+  gstDocName: z.string().optional(),
+  registrationDocName: z.string().optional(),
+  premisesDocName: z.string().optional(),
+  insuranceDocName: z.string().optional(),
   agreesToBackgroundCheck: z.boolean().refine((v) => v === true, "You must agree to background verification"),
   agreesToTerms: z.boolean().refine((v) => v === true, "You must accept the terms"),
   acknowledgesAccuracy: z.boolean().refine((v) => v === true, "You must acknowledge the accuracy of information"),
@@ -91,99 +147,426 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-const STEPS = [
-  { n: 1, label: "Model", icon: Building2, fields: ["model"] as (keyof FormValues)[] },
-  { n: 2, label: "Basic info", icon: User, fields: ["applicantName", "email", "phone", "designation"] as (keyof FormValues)[] },
-  { n: 3, label: "Organization", icon: Briefcase, fields: ["organizationName", "legalName", "organizationType", "registrationNumber", "gstNumber", "website", "establishedYear", "headquarterCity", "headquarterState"] as (keyof FormValues)[] },
-  { n: 4, label: "Financial", icon: Wallet, fields: ["annualRevenue", "fundingSource", "bankAccountName", "bankAccountNumber", "bankIfsc", "panNumber"] as (keyof FormValues)[] },
-  { n: 5, label: "Territory", icon: MapPin, fields: ["territoryType", "primaryCity", "primaryState", "additionalCities", "centreAddress"] as (keyof FormValues)[] },
-  { n: 6, label: "Experience", icon: FileText, fields: ["yearsInBusiness", "teamSize", "priorTrainingExperience", "relevantClients", "references"] as (keyof FormValues)[] },
-  { n: 7, label: "Model-specific", icon: Sparkles, fields: ["preferredPrograms", "expectedMonthlyEnrollments", "preferredLeadSources", "modelSpecificNotes"] as (keyof FormValues)[] },
-  { n: 8, label: "Declarations", icon: FileCheck, fields: ["hasGstCertificate", "hasBusinessRegistration", "hasInsurance", "agreesToBackgroundCheck", "agreesToTerms", "acknowledgesAccuracy", "additionalNotes"] as (keyof FormValues)[] },
-  { n: 9, label: "Review", icon: Send, fields: [] as (keyof FormValues)[] },
-];
+interface FlowTheme {
+  accentText: string;
+  badgeClass: string;
+  secondaryBadgeClass: string;
+  progressBarClass: string;
+  stepActiveClass: string;
+  stepDoneClass: string;
+  stepConnectorDoneClass: string;
+  cardSelectedClass: string;
+  continueBtnClass: string;
+  focusRingClass: string;
+  glowBgClass: string;
+}
 
-const MODEL_CARDS: { key: PartnerModel; icon: typeof Building2; tagline: string }[] = [
-  { key: "CENTRE", icon: Building2, tagline: "Run a training centre" },
-  { key: "COLLEGE", icon: GraduationCap, tagline: "Campus partnership (MoU A–E)" },
-  { key: "SERVICE", icon: Wrench, tagline: "Deliver IT services" },
-  { key: "TECHNOLOGY", icon: Cpu, tagline: "OEM & enterprise tech" },
-  { key: "AI", icon: Brain, tagline: "Build AI products" },
-  { key: "RECRUITMENT", icon: Users2, tagline: "Place candidates" },
-];
+interface FlowConfig {
+  id: PartnerApplyFlow;
+  defaultModel: PartnerModel;
+  eyebrow: string;
+  title: string;
+  description: string;
+  partnerTypeLabel: string;
+  primaryBadge: string;
+  step3Label: string;
+  storageKey: string;
+  stepStorageKey: string;
+  theme: FlowTheme;
+}
 
-const ORG_TYPES = ["Private Limited", "LLP", "Partnership", "Proprietorship", "Trust", "Society", "Section 8 Company", "Government Body", "Educational Institution"];
-const FUNDING_SOURCES = ["Bootstrapped", "Angel / Seed funded", "VC backed", "Bank loan", "Personal investment", "Other"];
-const INDIAN_STATES = ["Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Other"];
-
-const STORAGE_KEY = "jobsonn_partner_application_draft";
-const MODEL_STORAGE_KEY = "jobsonn_partner_apply_model";
-const PROGRAM_STORAGE_KEY = "jobsonn_partner_apply_program";
-
-const DEFAULT_VALUES: FormValues = {
-  model: "CENTRE",
-  applicantName: "",
-  email: "",
-  phone: "",
-  designation: "",
-  organizationName: "",
-  legalName: "",
-  organizationType: "",
-  registrationNumber: "",
-  gstNumber: "",
-  website: "",
-  establishedYear: new Date().getFullYear() - 1,
-  headquarterCity: "",
-  headquarterState: "",
-  annualRevenue: 0,
-  fundingSource: "",
-  bankAccountName: "",
-  bankAccountNumber: "",
-  bankIfsc: "",
-  panNumber: "",
-  territoryType: "exclusive",
-  primaryCity: "",
-  primaryState: "",
-  additionalCities: "",
-  centreAddress: "",
-  yearsInBusiness: 0,
-  teamSize: 1,
-  priorTrainingExperience: "",
-  relevantClients: "",
-  references: "",
-  preferredPrograms: [],
-  expectedMonthlyEnrollments: 0,
-  preferredLeadSources: [],
-  modelSpecificNotes: "",
-  hasGstCertificate: false,
-  hasBusinessRegistration: false,
-  hasInsurance: false,
-  agreesToBackgroundCheck: false,
-  agreesToTerms: false,
-  acknowledgesAccuracy: false,
-  additionalNotes: "",
+const FLOW_CONFIGS: Record<PartnerApplyFlow, FlowConfig> = {
+  "training-centre": {
+    id: "training-centre",
+    defaultModel: "CENTRE",
+    eyebrow: "JOBSONN Partner Network",
+    title: "Authorized Training Centre Partner",
+    description: "Operate a mandatory JOBSONN-authorized physical training centre.",
+    partnerTypeLabel: "Training Centre Partner",
+    primaryBadge: "AUTHORIZED TRAINING CENTRE",
+    step3Label: "Centre & Documents",
+    storageKey: "jobsonn_partner_app_training_centre_v3",
+    stepStorageKey: "jobsonn_partner_app_training_centre_step_v3",
+    theme: {
+      accentText: "text-cyan-400",
+      badgeClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300",
+      secondaryBadgeClass: "border-blue-500/40 bg-blue-500/15 text-blue-300",
+      progressBarClass: "bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600",
+      stepActiveClass: "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/25 border-cyan-400/50",
+      stepDoneClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25",
+      stepConnectorDoneClass: "bg-cyan-500/50",
+      cardSelectedClass: "border-cyan-400/80 bg-cyan-500/10 ring-1 ring-cyan-400/40 shadow-lg shadow-cyan-950/50",
+      continueBtnClass: "bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/20",
+      focusRingClass: "focus-visible:border-cyan-400 focus-visible:ring-cyan-400/25",
+      glowBgClass: "from-cyan-500/15 via-blue-600/5 to-transparent",
+    },
+  },
+  recruitment: {
+    id: "recruitment",
+    defaultModel: "RECRUITMENT",
+    eyebrow: "JOBSONN Partner Network",
+    title: "Recruitment & Staffing Partner",
+    description:
+      "Recruit and place JOBSONN-trained candidates — talent trained by our Training Centre and College / University partners — against live hiring mandates, with settlements as per the agreed terms and norms.",
+    partnerTypeLabel: "Recruitment Partner",
+    primaryBadge: "FOR STAFFING & RPO FIRMS",
+    step3Label: "Hiring & Documents",
+    storageKey: "jobsonn_partner_app_recruitment_v3",
+    stepStorageKey: "jobsonn_partner_app_recruitment_step_v3",
+    theme: {
+      accentText: "text-teal-400",
+      badgeClass: "border-teal-500/40 bg-teal-500/15 text-teal-300",
+      secondaryBadgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+      progressBarClass: "bg-gradient-to-r from-teal-400 via-emerald-500 to-green-500",
+      stepActiveClass: "bg-gradient-to-r from-teal-500 to-emerald-600 text-white shadow-md shadow-teal-500/25 border-teal-400/50",
+      stepDoneClass: "border-teal-500/40 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25",
+      stepConnectorDoneClass: "bg-teal-500/50",
+      cardSelectedClass: "border-teal-400/80 bg-teal-500/10 ring-1 ring-teal-400/40 shadow-lg shadow-teal-950/50",
+      continueBtnClass: "bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 text-white shadow-lg shadow-teal-500/20",
+      focusRingClass: "focus-visible:border-teal-400 focus-visible:ring-teal-400/25",
+      glowBgClass: "from-teal-500/15 via-emerald-600/5 to-transparent",
+    },
+  },
+  general: {
+    id: "general",
+    defaultModel: "CENTRE",
+    eyebrow: "JOBSONN Partner Network",
+    title: "Partner Network Application",
+    description: "Complete your organization profile, experience, and compliance documents.",
+    partnerTypeLabel: "Franchise & Partner Program",
+    primaryBadge: "PARTNER APPLICATION",
+    step3Label: "Details & Documents",
+    storageKey: "jobsonn_partner_application_draft_v3",
+    stepStorageKey: "jobsonn_partner_application_step_v3",
+    theme: {
+      accentText: "text-cyan-400",
+      badgeClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300",
+      secondaryBadgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+      progressBarClass: "bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-500",
+      stepActiveClass: "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/25 border-cyan-400/50",
+      stepDoneClass: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25",
+      stepConnectorDoneClass: "bg-cyan-500/50",
+      cardSelectedClass: "border-cyan-400/80 bg-cyan-500/10 ring-1 ring-cyan-400/40 shadow-lg shadow-cyan-950/50",
+      continueBtnClass: "bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/20",
+      focusRingClass: "focus-visible:border-cyan-400 focus-visible:ring-cyan-400/25",
+      glowBgClass: "from-cyan-500/15 via-blue-600/5 to-transparent",
+    },
+  },
 };
 
-export function PublicPartnerApply() {
-  const { navigate } = useNav();
-  const [step, setStep] = React.useState(1);
-  const [submitted, setSubmitted] = React.useState(false);
+const ORG_TYPES = [
+  "Private Limited",
+  "LLP",
+  "Partnership",
+  "Proprietorship",
+  "Trust",
+  "Society",
+  "Section 8 Company",
+  "Government Body",
+  "Educational Institution",
+];
 
-  // Hydrate from localStorage or session hints
-  const initialValues = React.useMemo<FormValues>(() => {
-    let base: FormValues = { ...DEFAULT_VALUES };
+const INDIAN_STATES = [
+  "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat",
+  "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh",
+  "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana",
+  "Uttar Pradesh", "Uttarakhand", "West Bengal", "Other",
+];
+
+const HIRING_SERVICES = [
+  "Permanent Staffing",
+  "Contract / Temp Staffing",
+  "Recruitment Process Outsourcing (RPO)",
+  "Executive Search",
+  "Campus & Fresher Hiring",
+  "Bulk & Volume Hiring",
+];
+
+const RECRUITMENT_SPECIALIZATIONS = [
+  "IT Recruitment",
+  "Non-IT Recruitment",
+  "Technical Recruitment",
+  "Executive Search",
+  "Bulk Hiring",
+  "Campus Recruitment",
+];
+
+const INDUSTRY_EXPERTISE_OPTIONS = [
+  "Information Technology",
+  "Banking & Finance",
+  "Healthcare",
+  "Education",
+  "Manufacturing",
+  "Retail & E-commerce",
+  "Telecommunications",
+];
+
+const JOB_ROLES_HANDLED = [
+  "Software Developer",
+  "Java Developer",
+  "Python Developer",
+  "Angular Developer",
+  "Full Stack Developer",
+  "Data Analyst",
+  "Business Analyst",
+  "HR Executive",
+];
+
+const RECRUITMENT_MODEL_OPTIONS = [
+  "Permanent Staffing",
+  "Contract Staffing",
+  "Temporary Staffing",
+  "RPO",
+  "Contract-to-Hire",
+];
+
+const TRAINING_DOMAINS = [
+  "Software Development",
+  "Web Development",
+  "Python Programming",
+  "Java Programming",
+  "Data Science",
+  "Artificial Intelligence & Machine Learning",
+  "Cloud Computing",
+  "Cybersecurity",
+  "Networking",
+  "Digital Marketing",
+  "Hardware & Networking",
+  "Communication Skills",
+];
+
+const TRAINING_MODES = [
+  "Classroom Training",
+  "Online Training",
+  "Hybrid Training",
+  "Corporate Training",
+  "Placement-Oriented Training",
+  "Internship-Based Training",
+];
+
+const MODEL_STORAGE_KEY = "jobsonn_partner_apply_model";
+const PROGRAM_STORAGE_KEY = "jobsonn_partner_apply_program";
+const SUBMITTED_APPS_STORAGE_KEY = "jobsonn_submitted_partner_applications";
+
+function buildDefaultValues(defaultModel: PartnerModel): FormValues {
+  return {
+    model: defaultModel,
+    applicantName: "",
+    email: "",
+    phone: "",
+    designation: "",
+    organizationName: "",
+    legalName: "",
+    organizationType: "",
+    registrationNumber: "",
+    gstNumber: "",
+    website: "",
+    establishedYear: new Date().getFullYear() - 1,
+    headquarterCity: "",
+    headquarterState: "",
+    annualRevenue: 0,
+    fundingSource: "",
+    bankAccountName: "",
+    bankAccountNumber: "",
+    bankIfsc: "",
+    panNumber: "",
+    territoryType: defaultModel === "RECRUITMENT" ? "non-exclusive" : "exclusive",
+    primaryCity: "",
+    primaryState: "",
+    additionalCities: "",
+    centreAddress: "",
+    yearsInBusiness: 0,
+    teamSize: 1,
+    priorTrainingExperience: "",
+    relevantClients: "",
+    references: "",
+    recruiterExperienceYears: undefined,
+    itRecruitmentExperienceYears: undefined,
+    nonItRecruitmentExperienceYears: undefined,
+    recruitmentSpecializations: [],
+    industryExpertise: [],
+    jobRolesHandled: [],
+    recruitmentModels: [],
+    totalCandidatesSourced: undefined,
+    totalCandidatesScreened: undefined,
+    totalInterviewsCoordinated: undefined,
+    successfulPlacements: undefined,
+    avgMonthlyHiringCapacity: undefined,
+    trainingExperienceYears: undefined,
+    totalStudentsTrained: undefined,
+    totalBatchesCompleted: undefined,
+    avgStudentsPerBatch: undefined,
+    trainingProgramsDeliveredCount: undefined,
+    trainingDomains: [],
+    trainingModes: [],
+    studentsCompletedTraining: undefined,
+    studentsReceivingPlacementSupport: undefined,
+    studentsSuccessfullyPlaced: undefined,
+    industryInternshipsProvided: undefined,
+    preferredPrograms: [],
+    expectedMonthlyEnrollments: 0,
+    preferredLeadSources: [],
+    modelSpecificNotes: "",
+    centreAreaSqFt: defaultModel === "CENTRE" ? 1500 : 0,
+    classroomsCount: defaultModel === "CENTRE" ? 2 : 0,
+    labsCount: defaultModel === "CENTRE" ? 1 : 0,
+    workstationsCount: defaultModel === "CENTRE" ? 15 : 0,
+    seatingCapacity: defaultModel === "CENTRE" ? 40 : 0,
+    facultyCount: defaultModel === "CENTRE" ? 2 : 0,
+    hiringServices: defaultModel === "RECRUITMENT" ? ["Permanent Staffing"] : [],
+    recruiterSeats: defaultModel === "RECRUITMENT" ? 5 : 0,
+    hasGstCertificate: false,
+    hasBusinessRegistration: false,
+    hasInsurance: false,
+    hasPremisesProof: false,
+    gstDocName: "",
+    registrationDocName: "",
+    premisesDocName: "",
+    insuranceDocName: "",
+    agreesToBackgroundCheck: false,
+    agreesToTerms: false,
+    acknowledgesAccuracy: false,
+    additionalNotes: "",
+  };
+}
+
+export function PublicPartnerApply({ flow = "general", embedded = false, onContinue, onExit }: PublicPartnerApplyProps) {
+  const { navigate } = useNav();
+  const cfg = FLOW_CONFIGS[flow];
+  const theme = cfg.theme;
+
+  const steps = React.useMemo(
+    () => [
+      {
+        n: 1,
+        label: "Basics & Profile",
+        icon: User,
+        fields: [
+          "applicantName", "email", "phone", "designation",
+          "organizationName", "legalName", "organizationType", "registrationNumber",
+          "gstNumber", "website", "establishedYear", "headquarterCity", "headquarterState",
+        ] as (keyof FormValues)[],
+      },
+      {
+        n: 2,
+        label: "Experience",
+        icon: FileText,
+        fields: [
+          "yearsInBusiness",
+          "teamSize",
+          "priorTrainingExperience",
+          "relevantClients",
+          "references",
+          "recruiterExperienceYears",
+          "itRecruitmentExperienceYears",
+          "nonItRecruitmentExperienceYears",
+          "recruitmentSpecializations",
+          "industryExpertise",
+          "jobRolesHandled",
+          "recruitmentModels",
+          "totalCandidatesSourced",
+          "totalCandidatesScreened",
+          "totalInterviewsCoordinated",
+          "successfulPlacements",
+          "avgMonthlyHiringCapacity",
+          "trainingExperienceYears",
+          "totalStudentsTrained",
+          "totalBatchesCompleted",
+          "avgStudentsPerBatch",
+          "trainingProgramsDeliveredCount",
+          "trainingDomains",
+          "trainingModes",
+          "studentsCompletedTraining",
+          "studentsReceivingPlacementSupport",
+          "studentsSuccessfullyPlaced",
+          "industryInternshipsProvided",
+        ] as (keyof FormValues)[],
+      },
+      {
+        n: 3,
+        label: cfg.step3Label,
+        icon: FileCheck,
+        fields: [
+          "preferredPrograms", "expectedMonthlyEnrollments", "preferredLeadSources",
+          "modelSpecificNotes", "centreAreaSqFt", "classroomsCount", "labsCount",
+          "workstationsCount", "seatingCapacity", "facultyCount", "hiringServices", "recruiterSeats",
+          "hasGstCertificate", "hasBusinessRegistration", "hasInsurance", "hasPremisesProof",
+          "agreesToBackgroundCheck", "agreesToTerms", "acknowledgesAccuracy", "additionalNotes",
+        ] as (keyof FormValues)[],
+      },
+    ],
+    [cfg.step3Label]
+  );
+
+  // Hydrate initial step & form values separately per flow
+  const initialStep = React.useMemo(() => {
+    if (typeof window === "undefined") return 1;
     try {
-      const saved = typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        base = { ...base, ...parsed };
-      }
+      const raw = localStorage.getItem(cfg.stepStorageKey);
+      const parsed = raw ? Number(raw) : 1;
+      if (parsed >= 1 && parsed <= 3) return parsed;
+    } catch {
+      // ignore
+    }
+    return 1;
+  }, [cfg.stepStorageKey]);
+
+  const [step, setStep] = React.useState(initialStep);
+  const [submittedRecord, setSubmittedRecord] = React.useState<PartnerApplication | null>(null);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const initialValues = React.useMemo<FormValues>(() => {
+    const base = buildDefaultValues(cfg.defaultModel);
+    try {
       if (typeof window !== "undefined") {
-        const modelHint = sessionStorage.getItem(MODEL_STORAGE_KEY);
-        if (modelHint) {
-          base.model = modelHint as PartnerModel;
-          sessionStorage.removeItem(MODEL_STORAGE_KEY);
+        const saved = localStorage.getItem(cfg.storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          Object.assign(base, parsed);
+        } else {
+          const storedUser = getStoredUser();
+          if (storedUser?.fullName) base.applicantName = storedUser.fullName;
+          if (storedUser?.email) base.email = storedUser.email;
+          if (storedUser?.phone && storedUser.phone !== "+91 98765 43210") {
+            base.phone = storedUser.phone;
+          }
+          if (storedUser?.companyName) base.organizationName = storedUser.companyName;
+
+          const orgRaw = localStorage.getItem("webuos_organization_profile_data");
+          if (orgRaw) {
+            const org = JSON.parse(orgRaw);
+            if (!base.organizationName && org.companyName) base.organizationName = org.companyName;
+            if (!base.legalName && (org.legalBusinessName || org.gstLegalName || org.cinCompanyName)) {
+              base.legalName = org.legalBusinessName || org.gstLegalName || org.cinCompanyName;
+            }
+            if (!base.gstNumber && org.gstin) base.gstNumber = org.gstin;
+            if (!base.registrationNumber && (org.cin || org.registrationNumber)) {
+              base.registrationNumber = org.cin || org.registrationNumber;
+            }
+            if (!base.website && org.website) base.website = org.website;
+            const estYear = Number(org.establishedYear);
+            if (estYear >= 1950 && estYear <= new Date().getFullYear()) {
+              base.establishedYear = estYear;
+            }
+            if (!base.headquarterCity && (org.registeredAddress?.city || org.companyAddress?.city)) {
+              base.headquarterCity = org.registeredAddress?.city || org.companyAddress?.city;
+            }
+            if (!base.headquarterState && (org.registeredAddress?.state || org.companyAddress?.state || org.registeredState)) {
+              base.headquarterState = org.registeredAddress?.state || org.companyAddress?.state || org.registeredState;
+            }
+          }
         }
+
+        if (flow === "general") {
+          const modelHint = sessionStorage.getItem(MODEL_STORAGE_KEY);
+          if (modelHint) {
+            base.model = modelHint as PartnerModel;
+            sessionStorage.removeItem(MODEL_STORAGE_KEY);
+          }
+        } else {
+          base.model = cfg.defaultModel;
+        }
+
         const progHint = sessionStorage.getItem(PROGRAM_STORAGE_KEY);
         if (progHint && !base.preferredPrograms.includes(progHint)) {
           base.preferredPrograms = [...base.preferredPrograms, progHint];
@@ -194,7 +577,7 @@ export function PublicPartnerApply() {
       // ignore parse errors
     }
     return base;
-  }, []);
+  }, [cfg.defaultModel, cfg.storageKey, flow]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
@@ -202,37 +585,84 @@ export function PublicPartnerApply() {
     mode: "onChange",
   });
 
-  // Autosave on every change
+  // Reset form & step cleanly if user switches between flows
+  React.useEffect(() => {
+    form.reset(initialValues);
+    setStep(initialStep);
+    setSubmittedRecord(null);
+  }, [flow, form, initialValues, initialStep]);
+
+  // Persist form draft per flow
   React.useEffect(() => {
     const sub = form.watch((values) => {
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...values, _savedAt: new Date().toISOString() }));
+          localStorage.setItem(cfg.storageKey, JSON.stringify({ ...values, _savedAt: new Date().toISOString() }));
         }
       } catch {
         // ignore quota errors
       }
     });
     return () => sub.unsubscribe();
-  }, [form]);
+  }, [form, cfg.storageKey]);
 
-  const currentStep = STEPS[step - 1];
-  const progress = (step / STEPS.length) * 100;
+  // Persist current step per flow
+  React.useEffect(() => {
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem(cfg.stepStorageKey, String(step));
+      }
+    } catch {
+      // ignore
+    }
+  }, [step, cfg.stepStorageKey]);
+
+  const values = form.watch();
+  const currentStep = steps[step - 1] ?? steps[0];
+  const progressPct = Math.round((step / steps.length) * 100);
+  const isTrainingCentre = flow === "training-centre" || (flow === "general" && values.model === "CENTRE");
+  const isRecruitment = flow === "recruitment" || (flow === "general" && values.model === "RECRUITMENT");
 
   const validateStep = async (stepNum: number): Promise<boolean> => {
-    const stepDef = STEPS[stepNum - 1];
-    if (stepDef.fields.length === 0) return true; // review step
-    const valid = await form.trigger(stepDef.fields as (keyof FormValues)[]);
-    return valid;
+    const stepDef = steps[stepNum - 1];
+    if (!stepDef || stepDef.fields.length === 0) return true;
+    const valid = await form.trigger(stepDef.fields);
+    if (!valid) return false;
+
+    const current = form.getValues();
+
+    // Step 3: Centre / Hiring specific checks
+    if (stepNum === 3) {
+      if (isTrainingCentre) {
+        if (!current.centreAreaSqFt || current.centreAreaSqFt < 500) {
+          form.setError("centreAreaSqFt", { type: "manual", message: "Minimum 500 sq. ft. facility area is required" });
+          return false;
+        }
+        if (!current.classroomsCount || current.classroomsCount < 1) {
+          form.setError("classroomsCount", { type: "manual", message: "At least 1 classroom is required" });
+          return false;
+        }
+        if (!current.seatingCapacity || current.seatingCapacity < 10) {
+          form.setError("seatingCapacity", { type: "manual", message: "Minimum seating capacity of 10 is required" });
+          return false;
+        }
+      }
+      if (isRecruitment && (!current.hiringServices || current.hiringServices.length === 0)) {
+        form.setError("hiringServices", { type: "manual", message: "Select at least one hiring service" });
+        return false;
+      }
+    }
+
+    return true;
   };
 
   const goNext = async () => {
     const ok = await validateStep(step);
     if (!ok) {
-      toast.error("Please fix the errors before continuing");
+      toast.error("Please fix the highlighted fields before continuing");
       return;
     }
-    if (step < STEPS.length) {
+    if (step < steps.length) {
       setStep((s) => s + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -251,11 +681,10 @@ export function PublicPartnerApply() {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    // validate all intermediate steps
     for (let i = step; i < target; i++) {
       const ok = await validateStep(i);
       if (!ok) {
-        toast.error(`Please complete step ${i} first`);
+        toast.error(`Please complete step ${i} (${steps[i - 1]?.label}) first`);
         return;
       }
     }
@@ -263,122 +692,288 @@ export function PublicPartnerApply() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const onSubmit = async (values: FormValues) => {
-    // Final validation — re-trigger all required fields
-    const allFields = STEPS.flatMap((s) => s.fields);
-    const ok = await form.trigger(allFields as (keyof FormValues)[]);
-    if (!ok) {
-      toast.error("Some fields need your attention");
-      return;
-    }
-    setSubmitted(true);
-    toast.success("Application submitted!", {
-      description: `Your ${MODEL_LABELS[values.model]} application has been received. We'll respond within 5–10 business days.`,
-    });
+  const persistDraftNow = () => {
     try {
       if (typeof window !== "undefined") {
-        localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(cfg.storageKey, JSON.stringify({ ...form.getValues(), _savedAt: new Date().toISOString() }));
+        localStorage.setItem(cfg.stepStorageKey, String(step));
       }
     } catch {
       // ignore
     }
-    setTimeout(() => {
-      navigate("partner", "overview");
-    }, 2500);
   };
 
   const saveDraft = () => {
-    try {
-      if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...form.getValues(), _savedAt: new Date().toISOString() }));
-      }
-    } catch {
-      // ignore
-    }
-    toast.success("Draft saved", { description: "You can resume your application anytime from this device." });
+    persistDraftNow();
+    toast.success("Progress saved", {
+      description: `Your ${cfg.partnerTypeLabel} draft is saved locally.`,
+    });
   };
 
-  const values = form.watch();
+  const handleExit = () => {
+    persistDraftNow();
+    toast.success("Application saved", {
+      description: "You can resume your partner application anytime.",
+    });
+    if (onExit) {
+      onExit();
+    } else {
+      navigate("public", "account");
+    }
+  };
 
-  if (submitted) {
+  const onSubmit = async (submitValues: FormValues) => {
+    for (let i = 1; i <= steps.length; i++) {
+      const ok = await validateStep(i);
+      if (!ok) {
+        setStep(i);
+        toast.error(`Please fix required fields in step ${i} (${steps[i - 1]?.label})`);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/partner-applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...submitValues,
+          model: flow === "general" ? submitValues.model : cfg.defaultModel,
+          flow,
+        }),
+      });
+
+      let created: PartnerApplication;
+      if (res.ok) {
+        const data = (await res.json()) as { application: PartnerApplication };
+        created = data.application;
+      } else {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || "Failed to submit partner application");
+      }
+
+      try {
+        partnerApplications.unshift(created);
+        if (typeof window !== "undefined") {
+          const prevRaw = localStorage.getItem(SUBMITTED_APPS_STORAGE_KEY);
+          const prev = prevRaw ? (JSON.parse(prevRaw) as PartnerApplication[]) : [];
+          localStorage.setItem(SUBMITTED_APPS_STORAGE_KEY, JSON.stringify([created, ...prev]));
+          localStorage.removeItem(cfg.storageKey);
+          localStorage.removeItem(cfg.stepStorageKey);
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      setSubmittedRecord(created);
+      toast.success("Application submitted!", {
+        description: `${created.applicationCode} · ${cfg.title} application received.`,
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not submit application");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const inputCls = cn(
+    "border-slate-700/80 bg-slate-950/70 text-slate-100 placeholder:text-slate-500",
+    theme.focusRingClass
+  );
+
+  const shellCls = embedded
+    ? "relative overflow-hidden rounded-3xl border border-slate-800/90 bg-[#060b16] text-slate-100 shadow-2xl"
+    : "relative min-h-screen overflow-hidden bg-[#060b16] text-slate-100";
+
+  // ─────────────────────────────────────────────────────────────
+  // Submitted confirmation view
+  // ─────────────────────────────────────────────────────────────
+  if (submittedRecord) {
     return (
-      <div className="bg-background">
-        <div className="mx-auto flex max-w-2xl flex-col items-center justify-center px-4 py-24 text-center sm:px-6 lg:px-8">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-brand/10 text-brand">
+      <div className={shellCls}>
+        <div className="mx-auto flex max-w-2xl flex-col items-center justify-center px-4 py-16 text-center sm:px-6 lg:px-8">
+          <div className={cn("flex h-20 w-20 items-center justify-center rounded-full border", theme.badgeClass)}>
             <CheckCircle2 className="h-10 w-10" />
           </div>
-          <h1 className="mt-6 text-3xl font-bold tracking-tight">Application submitted!</h1>
-          <p className="mt-3 max-w-md text-sm text-muted-foreground">
-            Thank you for applying to become a JOBSONN partner. Your application for the{" "}
-            <strong className="text-foreground">{MODEL_LABELS[values.model]}</strong> model has been received.
-            We&apos;ll review and respond within 5–10 business days.
+          <Badge variant="outline" className={cn("mt-5 text-[11px] font-bold tracking-wider", theme.badgeClass)}>
+            {cfg.primaryBadge}
+          </Badge>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">Application Submitted</h1>
+          <p className="mt-2 text-sm text-slate-300">
+            Reference ID: <strong className="font-mono text-white">{submittedRecord.applicationCode}</strong>
           </p>
-          <div className="mt-6 rounded-xl border bg-muted/30 p-4 text-left text-xs">
-            <p className="font-medium">What happens next?</p>
-            <ol className="mt-2 space-y-1.5 text-muted-foreground">
-              <li>1. Our partnership team reviews your application</li>
-              <li>2. We conduct background verification (1–3 days)</li>
-              <li>3. For Centre/College: infrastructure inspection is scheduled</li>
-              <li>4. A dedicated partnership manager reaches out with the agreement</li>
+          <p className="mt-3 max-w-lg text-sm text-slate-400">
+            Thank you for applying as a <strong className="text-white">{cfg.title}</strong> ({MODEL_LABELS[submittedRecord.model]}).
+            Our partnership review team will evaluate your profile and respond within 5–10 business days.
+          </p>
+
+          <div className="mt-6 w-full rounded-2xl border border-slate-800 bg-slate-900/70 p-5 text-left text-xs">
+            <p className="font-semibold text-white">What happens next?</p>
+            <ol className="mt-3 space-y-2 text-slate-400">
+              <li>1. Partnership onboarding reviews your organization &amp; financial details</li>
+              <li>2. Background &amp; document verification (1–3 business days)</li>
+              {isTrainingCentre ? (
+                <li>3. Physical training centre infrastructure inspection &amp; territory sign-off</li>
+              ) : (
+                <li>3. Live hiring mandate alignment &amp; settlement terms activation</li>
+              )}
+              <li>4. Partner agreement issuance and portal activation</li>
             </ol>
           </div>
-          <p className="mt-6 text-xs text-muted-foreground">Redirecting you to your partner portal…</p>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            {onContinue && (
+              <Button
+                type="button"
+                onClick={onContinue}
+                className={cn("gap-1.5", theme.continueBtnClass)}
+              >
+                Continue to Registrations &amp; Licences <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={onContinue ? "outline" : "default"}
+              onClick={() =>
+                navigate(
+                  isRecruitment ? "recruiter" : isTrainingCentre ? "training" : "partner",
+                  "overview"
+                )
+              }
+              className={cn(
+                "gap-1.5",
+                onContinue
+                  ? "border-slate-700 bg-slate-900/60 text-slate-200 hover:bg-slate-800 hover:text-white"
+                  : theme.continueBtnClass
+              )}
+            >
+              {isRecruitment
+                ? "Open Recruiter Portal"
+                : isTrainingCentre
+                ? "Open Training & Admin Portal"
+                : "Open Partner Portal"}{" "}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => (onExit ? onExit() : navigate("public", "account"))}
+              className="border-slate-700 bg-slate-900/60 text-slate-200 hover:bg-slate-800 hover:text-white"
+            >
+              Back to Account Type
+            </Button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-background">
-      {/* Top bar */}
-      <div className="border-b bg-muted/30">
-        <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Partner Application</h1>
-              <p className="text-xs text-muted-foreground">Step {step} of {STEPS.length} · {currentStep.label}</p>
+    <div className={shellCls}>
+      <div className={cn("pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b", theme.glowBgClass)} />
+
+      {/* Header + Progress Bar */}
+      <div className="relative border-b border-slate-800/80 bg-[#080f1e]/90 px-4 py-5 backdrop-blur-md sm:px-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn("text-[11px] font-bold uppercase tracking-[0.16em]", theme.accentText)}>
+                {cfg.eyebrow}
+              </span>
+              <Badge variant="outline" className={cn("text-[10px] font-bold tracking-wider", theme.badgeClass)}>
+                {cfg.primaryBadge}
+              </Badge>
+              <Badge variant="outline" className={cn("text-[10px] font-semibold", theme.secondaryBadgeClass)}>
+                {cfg.partnerTypeLabel}
+              </Badge>
             </div>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={saveDraft} className="gap-1.5">
-                <Save className="h-3.5 w-3.5" /> Save draft
-              </Button>
-            </div>
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+              {cfg.title}
+            </h1>
+            <p className="max-w-3xl text-xs leading-relaxed text-slate-400 sm:text-sm">
+              {cfg.description}
+            </p>
           </div>
-          <Progress value={progress} className="mt-3 h-1.5" />
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={saveDraft}
+              className="gap-1.5 border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white"
+            >
+              <Save className="h-3.5 w-3.5" /> Save Draft
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExit}
+              className="gap-1.5 border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Save &amp; Exit
+            </Button>
+          </div>
+        </div>
+
+        {/* Progress Percentage & Bar */}
+        <div className="mt-5 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-slate-300">
+              Step {step} of {steps.length} · <span className={theme.accentText}>{currentStep.label}</span>
+            </span>
+            <span className={cn("font-bold tabular-nums", theme.accentText)}>
+              {progressPct}% Complete
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={cn("h-full rounded-full transition-all duration-300", theme.progressBarClass)}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         </div>
       </div>
 
-      {/* Stepper */}
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-        <nav aria-label="Application steps" className="flex items-center gap-1 overflow-x-auto pb-2">
-          {STEPS.map((s, i) => {
+      {/* 4-Step Navigation */}
+      <div className="relative px-4 pt-5 pb-3 sm:px-6">
+        <nav aria-label="Application steps" className="flex flex-wrap items-center gap-2">
+          {steps.map((s, i) => {
             const isActive = s.n === step;
             const isDone = s.n < step;
-            const Icon = s.icon;
             return (
               <React.Fragment key={s.n}>
                 <button
                   type="button"
                   onClick={() => goTo(s.n)}
                   className={cn(
-                    "flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    isActive ? "bg-brand text-white" :
-                    isDone ? "bg-brand/10 text-brand hover:bg-brand/20" :
-                    "bg-muted text-muted-foreground hover:bg-muted/80"
+                    "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer",
+                    isActive
+                      ? theme.stepActiveClass
+                      : isDone
+                      ? theme.stepDoneClass
+                      : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                   )}
                 >
-                  <span className={cn(
-                    "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
-                    isActive ? "bg-white/20" :
-                    isDone ? "bg-brand/20" :
-                    "bg-background text-muted-foreground"
-                  )}>
-                    {isDone ? <CheckCircle2 className="h-3 w-3" /> : s.n}
+                  <span
+                    className={cn(
+                      "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : isDone
+                        ? "bg-white/10"
+                        : "bg-slate-800 text-slate-400"
+                    )}
+                  >
+                    {isDone ? <Check className="h-3 w-3" /> : s.n}
                   </span>
-                  <span className="hidden sm:inline">{s.label}</span>
+                  <span>{s.label}</span>
                 </button>
-                {i < STEPS.length - 1 && (
-                  <div className={cn("h-px w-4 shrink-0 sm:w-6", isDone ? "bg-brand/40" : "bg-border")} />
+                {i < steps.length - 1 && (
+                  <div className={cn("hidden h-px w-4 sm:block", isDone ? theme.stepConnectorDoneClass : "bg-slate-800")} />
                 )}
               </React.Fragment>
             );
@@ -386,329 +981,586 @@ export function PublicPartnerApply() {
         </nav>
       </div>
 
-      {/* Step content */}
-      <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6 lg:px-8">
+      {/* Step Content */}
+      <div className="relative px-4 pb-8 pt-2 sm:px-6">
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          {/* Step 1: Model */}
+          {/* STEP 1: Basics & Profile */}
           {step === 1 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Choose your partnership model</CardTitle>
-                <CardDescription>Pick the model that fits your organization. You can change this later if needed.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Controller
-                  control={form.control}
-                  name="model"
-                  render={({ field }) => (
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {MODEL_CARDS.map((m) => {
-                        const Icon = m.icon;
-                        const selected = field.value === m.key;
-                        return (
-                          <button
-                            key={m.key}
-                            type="button"
-                            onClick={() => field.onChange(m.key)}
-                            className={cn(
-                              "flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all",
-                              selected ? "border-brand bg-brand/5 ring-1 ring-brand/30" : "border-border hover:border-brand/40 hover:bg-muted/40"
-                            )}
-                          >
-                            <div className={cn(
-                              "flex h-9 w-9 items-center justify-center rounded-lg",
-                              selected ? "bg-brand text-white" : "bg-brand/10 text-brand"
-                            )}>
-                              <Icon className="h-4 w-4" />
-                            </div>
-                            <div className="text-sm font-semibold">{MODEL_LABELS[m.key]}</div>
-                            <p className="text-[10px] text-muted-foreground">{m.tagline}</p>
-                            {selected && (
-                              <Badge className="mt-1 gap-1 text-[10px]"><CheckCircle2 className="h-2.5 w-2.5" /> Selected</Badge>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                />
-                {form.formState.errors.model && (
-                  <p className="mt-2 text-xs text-rose-500">{form.formState.errors.model.message as string}</p>
-                )}
-              </CardContent>
-            </Card>
+            <DarkSectionCard
+              title="Basic Information & Organization Profile"
+              description={`Primary contact details and registered entity information for your ${cfg.partnerTypeLabel} application.`}
+              badge="STEP 1 · BASICS & PROFILE"
+              badgeClass={theme.badgeClass}
+            >
+              <div className="space-y-6">
+                {/* Basic Info */}
+                <div className="space-y-4">
+                  <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                    Basic Information
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <DarkField label="Full Name" required error={form.formState.errors.applicantName?.message as string}>
+                      <Input className={inputCls} {...form.register("applicantName")} placeholder="e.g. Rajesh Kumar" />
+                    </DarkField>
+                    <DarkField label="Designation / Role" required error={form.formState.errors.designation?.message as string}>
+                      <Input
+                        className={inputCls}
+                        {...form.register("designation")}
+                        placeholder={isRecruitment ? "e.g. Managing Partner, Recruitment Head" : "e.g. Director, Centre Head"}
+                      />
+                    </DarkField>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <DarkField label="Work Email" required error={form.formState.errors.email?.message as string}>
+                      <Input className={inputCls} type="email" {...form.register("email")} placeholder="you@organization.com" />
+                    </DarkField>
+                    <DarkField label="Phone Number" required error={form.formState.errors.phone?.message as string}>
+                      <Input className={inputCls} {...form.register("phone")} placeholder="+91 98XXX XXXXX" />
+                    </DarkField>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                  <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                    Organization Profile
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <DarkField label="Organization / Brand Name" required error={form.formState.errors.organizationName?.message as string}>
+                      <Input
+                        className={inputCls}
+                        {...form.register("organizationName")}
+                        placeholder={isRecruitment ? "e.g. Apex Staffing Solutions" : "e.g. Chennai Tech Academy"}
+                      />
+                    </DarkField>
+                    <DarkField label="Legal Entity Name" required error={form.formState.errors.legalName?.message as string}>
+                      <Input className={inputCls} {...form.register("legalName")} placeholder="As per incorporation certificate" />
+                    </DarkField>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <DarkField label="Organization Type" required error={form.formState.errors.organizationType?.message as string}>
+                      <Controller
+                        control={form.control}
+                        name="organizationType"
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger className={inputCls}><SelectValue placeholder="Select entity type" /></SelectTrigger>
+                            <SelectContent>
+                              {ORG_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </DarkField>
+                    <DarkField label="Registration / CIN Number" error={form.formState.errors.registrationNumber?.message as string}>
+                      <Input className={inputCls} {...form.register("registrationNumber")} placeholder="CIN / LLPIN / Trust Reg No." />
+                    </DarkField>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <DarkField label="GST Number" error={form.formState.errors.gstNumber?.message as string}>
+                      <Input className={inputCls} {...form.register("gstNumber")} placeholder="22AAAAA0000A1Z5" />
+                    </DarkField>
+                    <DarkField label="Website" error={form.formState.errors.website?.message as string}>
+                      <Input className={inputCls} {...form.register("website")} placeholder="https://…" />
+                    </DarkField>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <DarkField label="Established Year" required error={form.formState.errors.establishedYear?.message as string}>
+                      <Input className={inputCls} type="number" {...form.register("establishedYear", { valueAsNumber: true })} placeholder="2018" />
+                    </DarkField>
+                    <DarkField label="HQ City" required error={form.formState.errors.headquarterCity?.message as string}>
+                      <Input className={inputCls} {...form.register("headquarterCity")} placeholder="e.g. Bengaluru" />
+                    </DarkField>
+                    <DarkField label="HQ State" required error={form.formState.errors.headquarterState?.message as string}>
+                      <Controller
+                        control={form.control}
+                        name="headquarterState"
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger className={inputCls}><SelectValue placeholder="Select state" /></SelectTrigger>
+                            <SelectContent>
+                              {INDIAN_STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </DarkField>
+                  </div>
+                </div>
+              </div>
+            </DarkSectionCard>
           )}
 
-          {/* Step 2: Basic info */}
+          {/* STEP 2: Experience */}
           {step === 2 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Basic information</CardTitle>
-                <CardDescription>Tell us who you are. We&apos;ll use this to set up your partner account.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Field label="Full name" required error={form.formState.errors.applicantName?.message as string}>
-                  <Input {...form.register("applicantName")} placeholder="e.g. Rajesh Kumar" />
-                </Field>
+            <DarkSectionCard
+              title="Experience & Team"
+              description={
+                isRecruitment
+                  ? "Share your staffing track record, recruiter headcount, and client placements."
+                  : "Tell us about your team, training delivery history, and past outcomes."
+              }
+              badge="STEP 2 · EXPERIENCE"
+              badgeClass={theme.badgeClass}
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Email" required error={form.formState.errors.email?.message as string}>
-                    <Input type="email" {...form.register("email")} placeholder="you@organization.com" />
-                  </Field>
-                  <Field label="Phone" required error={form.formState.errors.phone?.message as string}>
-                    <Input {...form.register("phone")} placeholder="+91 98XXX XXXXX" />
-                  </Field>
+                  <DarkField label="Years in Business" required error={form.formState.errors.yearsInBusiness?.message as string}>
+                    <Input className={inputCls} type="number" {...form.register("yearsInBusiness", { valueAsNumber: true })} placeholder="e.g. 5" />
+                  </DarkField>
+                  <DarkField label="Team Size" required error={form.formState.errors.teamSize?.message as string}>
+                    <Input className={inputCls} type="number" {...form.register("teamSize", { valueAsNumber: true })} placeholder="e.g. 12" />
+                  </DarkField>
                 </div>
-                <Field label="Designation" required error={form.formState.errors.designation?.message as string}>
-                  <Input {...form.register("designation")} placeholder="e.g. Director, Operations Head" />
-                </Field>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Step 3: Organization */}
-          {step === 3 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Organization / Profile</CardTitle>
-                <CardDescription>Your organization&apos;s legal and operational details.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Organization name" required error={form.formState.errors.organizationName?.message as string}>
-                    <Input {...form.register("organizationName")} placeholder="e.g. Chennai Tech Academy" />
-                  </Field>
-                  <Field label="Legal name" required error={form.formState.errors.legalName?.message as string}>
-                    <Input {...form.register("legalName")} placeholder="As per registration certificate" />
-                  </Field>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Organization type" required error={form.formState.errors.organizationType?.message as string}>
-                    <Controller
-                      control={form.control}
-                      name="organizationType"
-                      render={({ field }) => (
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
-                          <SelectContent>
-                            {ORG_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </Field>
-                  <Field label="Registration number" error={form.formState.errors.registrationNumber?.message as string}>
-                    <Input {...form.register("registrationNumber")} placeholder="CIN / Trust Reg / Society No." />
-                  </Field>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="GST number" error={form.formState.errors.gstNumber?.message as string}>
-                    <Input {...form.register("gstNumber")} placeholder="22AAAAA0000A1Z5" />
-                  </Field>
-                  <Field label="Website" error={form.formState.errors.website?.message as string}>
-                    <Input {...form.register("website")} placeholder="https://…" />
-                  </Field>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Established year" required error={form.formState.errors.establishedYear?.message as string}>
-                    <Input type="number" {...form.register("establishedYear", { valueAsNumber: true })} placeholder="2018" />
-                  </Field>
-                  <Field label="HQ city" required error={form.formState.errors.headquarterCity?.message as string}>
-                    <Input {...form.register("headquarterCity")} placeholder="e.g. Chennai" />
-                  </Field>
-                  <Field label="HQ state" required error={form.formState.errors.headquarterState?.message as string}>
-                    <Controller
-                      control={form.control}
-                      name="headquarterState"
-                      render={({ field }) => (
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger><SelectValue placeholder="Select state" /></SelectTrigger>
-                          <SelectContent>
-                            {INDIAN_STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </Field>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Step 4: Financial */}
-          {step === 4 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Financial information</CardTitle>
-                <CardDescription>Bank & financial details for settlements and compliance.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Annual revenue (INR)" required error={form.formState.errors.annualRevenue?.message as string}>
-                    <Input type="number" {...form.register("annualRevenue", { valueAsNumber: true })} placeholder="e.g. 5000000" />
-                  </Field>
-                  <Field label="Funding source" required error={form.formState.errors.fundingSource?.message as string}>
-                    <Controller
-                      control={form.control}
-                      name="fundingSource"
-                      render={({ field }) => (
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
-                          <SelectContent>
-                            {FUNDING_SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </Field>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Bank account name" required error={form.formState.errors.bankAccountName?.message as string}>
-                    <Input {...form.register("bankAccountName")} placeholder="As per bank records" />
-                  </Field>
-                  <Field label="Bank account number" required error={form.formState.errors.bankAccountNumber?.message as string}>
-                    <Input {...form.register("bankAccountNumber")} placeholder="Account number" />
-                  </Field>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="IFSC code" required error={form.formState.errors.bankIfsc?.message as string}>
-                    <Input {...form.register("bankIfsc")} placeholder="e.g. HDFC0001234" />
-                  </Field>
-                  <Field label="PAN number" required error={form.formState.errors.panNumber?.message as string}>
-                    <Input {...form.register("panNumber")} placeholder="AAAAA0000A" />
-                  </Field>
-                </div>
-                <div className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>Your bank details are encrypted at rest and used only for settlements. We never store card data.</span>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Step 5: Territory */}
-          {step === 5 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Territory & location</CardTitle>
-                <CardDescription>Where do you plan to operate? Centre & College partners get exclusivity by city/pin-code.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Field label="Territory type" required error={form.formState.errors.territoryType?.message as string}>
-                  <Controller
-                    control={form.control}
-                    name="territoryType"
-                    render={({ field }) => (
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          onClick={() => field.onChange("exclusive")}
-                          className={cn(
-                            "rounded-lg border p-3 text-left transition-all",
-                            field.value === "exclusive" ? "border-brand bg-brand/5 ring-1 ring-brand/30" : "border-border hover:border-brand/40"
-                          )}
-                        >
-                          <p className="text-sm font-medium">Exclusive territory</p>
-                          <p className="text-[10px] text-muted-foreground">No other JOBSONN partner in your city/pin-code</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => field.onChange("non-exclusive")}
-                          className={cn(
-                            "rounded-lg border p-3 text-left transition-all",
-                            field.value === "non-exclusive" ? "border-brand bg-brand/5 ring-1 ring-brand/30" : "border-border hover:border-brand/40"
-                          )}
-                        >
-                          <p className="text-sm font-medium">Non-exclusive</p>
-                          <p className="text-[10px] text-muted-foreground">Multiple partners can coexist (Service / Tech / AI / Recruitment)</p>
-                        </button>
-                      </div>
-                    )}
+                <DarkField
+                  label={isRecruitment ? "Prior Recruitment / RPO Delivery Experience" : "Prior Training & Delivery Experience"}
+                  required
+                  error={form.formState.errors.priorTrainingExperience?.message as string}
+                >
+                  <Textarea
+                    className={inputCls}
+                    {...form.register("priorTrainingExperience")}
+                    rows={4}
+                    placeholder={
+                      isRecruitment
+                        ? "Describe your staffing, RPO, or executive search track record, roles placed, and annual placement volume."
+                        : "Describe your training programs delivered, student cohorts graduated, and placement outcomes."
+                    }
                   />
-                </Field>
+                </DarkField>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Primary city" required error={form.formState.errors.primaryCity?.message as string}>
-                    <Input {...form.register("primaryCity")} placeholder="e.g. Chennai" />
-                  </Field>
-                  <Field label="Primary state" required error={form.formState.errors.primaryState?.message as string}>
+                  <DarkField label="Key Clients / Partners (Optional)" error={form.formState.errors.relevantClients?.message as string}>
+                    <Textarea className={inputCls} {...form.register("relevantClients")} rows={2} placeholder="Notable clients or institutional partners" />
+                  </DarkField>
+                  <DarkField label="Professional References (Optional)" error={form.formState.errors.references?.message as string}>
+                    <Textarea className={inputCls} {...form.register("references")} rows={2} placeholder="Name + contact of 1–2 references" />
+                  </DarkField>
+                </div>
+
+                {isRecruitment && (
+                  <>
+                    {/* 1. Recruitment Experience */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Recruitment Experience
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <DarkField label="Recruiter Experience (Years)" error={form.formState.errors.recruiterExperienceYears?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("recruiterExperienceYears", { valueAsNumber: true })}
+                            placeholder="e.g. 6"
+                          />
+                        </DarkField>
+                        <DarkField label="IT Recruitment Experience (Years)" error={form.formState.errors.itRecruitmentExperienceYears?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("itRecruitmentExperienceYears", { valueAsNumber: true })}
+                            placeholder="e.g. 4"
+                          />
+                        </DarkField>
+                        <DarkField label="Non-IT Recruitment Experience (Years)" error={form.formState.errors.nonItRecruitmentExperienceYears?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("nonItRecruitmentExperienceYears", { valueAsNumber: true })}
+                            placeholder="e.g. 2"
+                          />
+                        </DarkField>
+                      </div>
+                    </div>
+
+                    {/* 2. Recruitment Expertise */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Recruitment Expertise
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <DarkField label="Recruitment Specialization" error={form.formState.errors.recruitmentSpecializations?.message as string}>
+                          <Controller
+                            control={form.control}
+                            name="recruitmentSpecializations"
+                            render={({ field }) => (
+                              <SearchableMultiSelect
+                                options={RECRUITMENT_SPECIALIZATIONS}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                placeholder="Select specializations…"
+                                searchPlaceholder="Search specializations…"
+                                badgeClass={theme.badgeClass}
+                              />
+                            )}
+                          />
+                        </DarkField>
+
+                        <DarkField label="Industry Expertise" error={form.formState.errors.industryExpertise?.message as string}>
+                          <Controller
+                            control={form.control}
+                            name="industryExpertise"
+                            render={({ field }) => (
+                              <SearchableMultiSelect
+                                options={INDUSTRY_EXPERTISE_OPTIONS}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                placeholder="Select industries…"
+                                searchPlaceholder="Search industries…"
+                                badgeClass={theme.badgeClass}
+                              />
+                            )}
+                          />
+                        </DarkField>
+
+                        <DarkField label="Job Roles Handled" error={form.formState.errors.jobRolesHandled?.message as string}>
+                          <Controller
+                            control={form.control}
+                            name="jobRolesHandled"
+                            render={({ field }) => (
+                              <SearchableMultiSelect
+                                options={JOB_ROLES_HANDLED}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                placeholder="Select job roles…"
+                                searchPlaceholder="Search job roles…"
+                                badgeClass={theme.badgeClass}
+                              />
+                            )}
+                          />
+                        </DarkField>
+
+                        <DarkField label="Recruitment Models" error={form.formState.errors.recruitmentModels?.message as string}>
+                          <Controller
+                            control={form.control}
+                            name="recruitmentModels"
+                            render={({ field }) => (
+                              <SearchableMultiSelect
+                                options={RECRUITMENT_MODEL_OPTIONS}
+                                value={field.value ?? []}
+                                onChange={field.onChange}
+                                placeholder="Select recruitment models…"
+                                searchPlaceholder="Search models…"
+                                badgeClass={theme.badgeClass}
+                              />
+                            )}
+                          />
+                        </DarkField>
+                      </div>
+                    </div>
+
+                    {/* 3. Placement Track Record */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Placement Track Record
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <DarkField label="Total Candidates Sourced" error={form.formState.errors.totalCandidatesSourced?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("totalCandidatesSourced", { valueAsNumber: true })}
+                            placeholder="e.g. 2500"
+                          />
+                        </DarkField>
+                        <DarkField label="Total Candidates Screened" error={form.formState.errors.totalCandidatesScreened?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("totalCandidatesScreened", { valueAsNumber: true })}
+                            placeholder="e.g. 1200"
+                          />
+                        </DarkField>
+                        <DarkField label="Total Interviews Coordinated" error={form.formState.errors.totalInterviewsCoordinated?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("totalInterviewsCoordinated", { valueAsNumber: true })}
+                            placeholder="e.g. 600"
+                          />
+                        </DarkField>
+                        <DarkField label="Successful Placements" error={form.formState.errors.successfulPlacements?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("successfulPlacements", { valueAsNumber: true })}
+                            placeholder="e.g. 180"
+                          />
+                        </DarkField>
+                        <DarkField label="Average Monthly Hiring Capacity" error={form.formState.errors.avgMonthlyHiringCapacity?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("avgMonthlyHiringCapacity", { valueAsNumber: true })}
+                            placeholder="e.g. 20"
+                          />
+                        </DarkField>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isTrainingCentre && (
+                  <>
+                    {/* 1. Training Experience */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Training Experience
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <DarkField label="Total Years of Training Experience" error={form.formState.errors.trainingExperienceYears?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("trainingExperienceYears", { valueAsNumber: true })}
+                            placeholder="e.g. 7"
+                          />
+                        </DarkField>
+                        <DarkField label="Total Students Trained" error={form.formState.errors.totalStudentsTrained?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("totalStudentsTrained", { valueAsNumber: true })}
+                            placeholder="e.g. 1800"
+                          />
+                        </DarkField>
+                        <DarkField label="Total Training Batches Completed" error={form.formState.errors.totalBatchesCompleted?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("totalBatchesCompleted", { valueAsNumber: true })}
+                            placeholder="e.g. 60"
+                          />
+                        </DarkField>
+                        <DarkField label="Average Students per Batch" error={form.formState.errors.avgStudentsPerBatch?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("avgStudentsPerBatch", { valueAsNumber: true })}
+                            placeholder="e.g. 30"
+                          />
+                        </DarkField>
+                        <DarkField label="Number of Training Programs Delivered" error={form.formState.errors.trainingProgramsDeliveredCount?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("trainingProgramsDeliveredCount", { valueAsNumber: true })}
+                            placeholder="e.g. 12"
+                          />
+                        </DarkField>
+                      </div>
+                    </div>
+
+                    {/* 2. Training Expertise */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Training Expertise
+                      </p>
+                      <DarkField label="Training Domains" error={form.formState.errors.trainingDomains?.message as string}>
+                        <Controller
+                          control={form.control}
+                          name="trainingDomains"
+                          render={({ field }) => (
+                            <SearchableMultiSelect
+                              options={TRAINING_DOMAINS}
+                              value={field.value ?? []}
+                              onChange={field.onChange}
+                              placeholder="Select training domains…"
+                              searchPlaceholder="Search training domains…"
+                              badgeClass={theme.badgeClass}
+                            />
+                          )}
+                        />
+                      </DarkField>
+                    </div>
+
+                    {/* 3. Training Delivery */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Training Delivery
+                      </p>
+                      <DarkField label="Training Modes" error={form.formState.errors.trainingModes?.message as string}>
+                        <Controller
+                          control={form.control}
+                          name="trainingModes"
+                          render={({ field }) => (
+                            <SearchableMultiSelect
+                              options={TRAINING_MODES}
+                              value={field.value ?? []}
+                              onChange={field.onChange}
+                              placeholder="Select training modes…"
+                              searchPlaceholder="Search training modes…"
+                              badgeClass={theme.badgeClass}
+                            />
+                          )}
+                        />
+                      </DarkField>
+                    </div>
+
+                    {/* 4. Student Outcomes */}
+                    <div className="border-t border-slate-800/80 pt-5 space-y-4">
+                      <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                        Student Outcomes
+                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <DarkField label="Students Successfully Completed Training" error={form.formState.errors.studentsCompletedTraining?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("studentsCompletedTraining", { valueAsNumber: true })}
+                            placeholder="e.g. 1650"
+                          />
+                        </DarkField>
+                        <DarkField label="Students Receiving Placement Support" error={form.formState.errors.studentsReceivingPlacementSupport?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("studentsReceivingPlacementSupport", { valueAsNumber: true })}
+                            placeholder="e.g. 1400"
+                          />
+                        </DarkField>
+                        <DarkField label="Students Successfully Placed" error={form.formState.errors.studentsSuccessfullyPlaced?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("studentsSuccessfullyPlaced", { valueAsNumber: true })}
+                            placeholder="e.g. 1120"
+                          />
+                        </DarkField>
+                        <DarkField label="Industry Internship Opportunities Provided" error={form.formState.errors.industryInternshipsProvided?.message as string}>
+                          <Input
+                            className={inputCls}
+                            type="number"
+                            min={0}
+                            {...form.register("industryInternshipsProvided", { valueAsNumber: true })}
+                            placeholder="e.g. 450"
+                          />
+                        </DarkField>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </DarkSectionCard>
+          )}
+
+          {/* STEP 3: Centre / Hiring + Documents & Declarations (Final Step) */}
+          {step === 3 && (
+            <DarkSectionCard
+              title={
+                isRecruitment
+                  ? "Hiring Capabilities, Documents & Declarations"
+                  : isTrainingCentre
+                  ? "Centre Infrastructure, Documents & Declarations"
+                  : "Details, Documents & Declarations"
+              }
+              description={
+                isRecruitment
+                  ? "Configure your hiring services, sourcing channels, supporting documents, and submit your application."
+                  : "Provide your physical centre infrastructure specs, program tracks, documents, and submit your application."
+              }
+              badge={`STEP 3 · ${cfg.step3Label.toUpperCase()}`}
+              badgeClass={theme.badgeClass}
+            >
+              <div className="space-y-6">
+                {isTrainingCentre && (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                    <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                      Physical Centre Infrastructure
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <DarkField label="Facility Area (sq. ft.)" required error={form.formState.errors.centreAreaSqFt?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("centreAreaSqFt", { valueAsNumber: true })} placeholder="1500" />
+                      </DarkField>
+                      <DarkField label="Classrooms" required error={form.formState.errors.classroomsCount?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("classroomsCount", { valueAsNumber: true })} placeholder="2" />
+                      </DarkField>
+                      <DarkField label="Computer Labs" error={form.formState.errors.labsCount?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("labsCount", { valueAsNumber: true })} placeholder="1" />
+                      </DarkField>
+                      <DarkField label="Seating Capacity" required error={form.formState.errors.seatingCapacity?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("seatingCapacity", { valueAsNumber: true })} placeholder="40" />
+                      </DarkField>
+                      <DarkField label="Lab Workstations" error={form.formState.errors.workstationsCount?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("workstationsCount", { valueAsNumber: true })} placeholder="20" />
+                      </DarkField>
+                      <DarkField label="Dedicated Trainers" error={form.formState.errors.facultyCount?.message as string}>
+                        <Input className={inputCls} type="number" {...form.register("facultyCount", { valueAsNumber: true })} placeholder="3" />
+                      </DarkField>
+                    </div>
+                  </div>
+                )}
+
+                {isRecruitment && (
+                  <DarkField label="Hiring & Staffing Services Offered" required error={form.formState.errors.hiringServices?.message as string}>
                     <Controller
                       control={form.control}
-                      name="primaryState"
+                      name="hiringServices"
                       render={({ field }) => (
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger><SelectValue placeholder="Select state" /></SelectTrigger>
-                          <SelectContent>
-                            {INDIAN_STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {HIRING_SERVICES.map((svc) => {
+                            const checked = (field.value ?? []).includes(svc);
+                            return (
+                              <label
+                                key={svc}
+                                className={cn(
+                                  "flex items-center gap-2.5 rounded-xl border p-3 cursor-pointer transition-all",
+                                  checked
+                                    ? theme.cardSelectedClass
+                                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                                )}
+                              >
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={(c) => {
+                                    if (c) field.onChange([...(field.value ?? []), svc]);
+                                    else field.onChange((field.value ?? []).filter((x: string) => x !== svc));
+                                  }}
+                                />
+                                <span className="text-xs font-medium text-slate-200">{svc}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       )}
                     />
-                  </Field>
-                </div>
-                <Field label="Additional cities / territories" error={form.formState.errors.additionalCities?.message as string}>
-                  <Textarea {...form.register("additionalCities")} rows={2} placeholder="List any additional cities you plan to operate in (comma-separated)" />
-                </Field>
-                {(values.model === "CENTRE" || values.model === "COLLEGE") && (
-                  <Field label="Centre / campus address" error={form.formState.errors.centreAddress?.message as string}>
-                    <Textarea {...form.register("centreAddress")} rows={3} placeholder="Full address of the proposed training centre or campus" />
-                  </Field>
+                  </DarkField>
                 )}
-              </CardContent>
-            </Card>
-          )}
 
-          {/* Step 6: Experience */}
-          {step === 6 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Experience & team</CardTitle>
-                <CardDescription>Tell us about your team and prior experience in this space.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Years in business" required error={form.formState.errors.yearsInBusiness?.message as string}>
-                    <Input type="number" {...form.register("yearsInBusiness", { valueAsNumber: true })} placeholder="e.g. 5" />
-                  </Field>
-                  <Field label="Team size" required error={form.formState.errors.teamSize?.message as string}>
-                    <Input type="number" {...form.register("teamSize", { valueAsNumber: true })} placeholder="e.g. 12" />
-                  </Field>
-                </div>
-                <Field label="Prior training / delivery experience" required error={form.formState.errors.priorTrainingExperience?.message as string}>
-                  <Textarea {...form.register("priorTrainingExperience")} rows={4} placeholder="Describe your team's prior experience in training, services delivery, or recruitment — including programs delivered, clients served, and outcomes achieved." />
-                </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Relevant clients (optional)" error={form.formState.errors.relevantClients?.message as string}>
-                    <Textarea {...form.register("relevantClients")} rows={2} placeholder="Notable past clients or engagements" />
-                  </Field>
-                  <Field label="References (optional)" error={form.formState.errors.references?.message as string}>
-                    <Textarea {...form.register("references")} rows={2} placeholder="Name + contact of 1–2 professional references" />
-                  </Field>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Step 7: Model-specific */}
-          {step === 7 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Model-specific preferences</CardTitle>
-                <CardDescription>For <strong className="text-brand">{MODEL_LABELS[values.model]}</strong> — choose your programs and lead sources.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Field label="Preferred programs" required error={form.formState.errors.preferredPrograms?.message as string}>
+                <DarkField
+                  label={isRecruitment ? "Target Talent Tracks / Domains to Place" : "Preferred JOBSONN Programs to Deliver"}
+                  required
+                  error={form.formState.errors.preferredPrograms?.message as string}
+                >
                   <Controller
                     control={form.control}
                     name="preferredPrograms"
                     render={({ field }) => (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-2.5 sm:grid-cols-2">
                         {programs.map((p) => {
                           const checked = field.value?.includes(p.id);
                           return (
                             <label
                               key={p.id}
                               className={cn(
-                                "flex items-start gap-2 rounded-lg border p-3 cursor-pointer transition-all",
-                                checked ? "border-brand bg-brand/5" : "border-border hover:border-brand/40"
+                                "flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition-all",
+                                checked
+                                  ? theme.cardSelectedClass
+                                  : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
                               )}
                             >
                               <Checkbox
@@ -719,8 +1571,10 @@ export function PublicPartnerApply() {
                                 }}
                               />
                               <div className="min-w-0">
-                                <p className="text-sm font-medium leading-tight">{p.name}</p>
-                                <p className="text-[10px] text-muted-foreground">{p.code} · {p.durationWeeks}w · ₹{p.defaultPrice.toLocaleString("en-IN")}</p>
+                                <p className="text-sm font-medium leading-tight text-slate-100">{p.name}</p>
+                                <p className="text-[11px] text-slate-400">
+                                  {p.code} · {p.durationWeeks}w · ₹{p.defaultPrice.toLocaleString("en-IN")}
+                                </p>
                               </div>
                             </label>
                           );
@@ -728,28 +1582,47 @@ export function PublicPartnerApply() {
                       </div>
                     )}
                   />
-                </Field>
+                </DarkField>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Expected monthly enrollments / engagements" error={form.formState.errors.expectedMonthlyEnrollments?.message as string}>
-                    <Input type="number" {...form.register("expectedMonthlyEnrollments", { valueAsNumber: true })} placeholder="e.g. 20" />
-                  </Field>
+                  <DarkField
+                    label={isRecruitment ? "Expected Monthly Placements" : "Expected Monthly Enrollments"}
+                    error={form.formState.errors.expectedMonthlyEnrollments?.message as string}
+                  >
+                    <Input
+                      className={inputCls}
+                      type="number"
+                      {...form.register("expectedMonthlyEnrollments", { valueAsNumber: true })}
+                      placeholder={isRecruitment ? "e.g. 15" : "e.g. 25"}
+                    />
+                  </DarkField>
+                  {isRecruitment && (
+                    <DarkField label="Active Recruiter Seats" error={form.formState.errors.recruiterSeats?.message as string}>
+                      <Input className={inputCls} type="number" {...form.register("recruiterSeats", { valueAsNumber: true })} placeholder="e.g. 5" />
+                    </DarkField>
+                  )}
                 </div>
 
-                <Field label="Preferred lead sources" required error={form.formState.errors.preferredLeadSources?.message as string}>
+                <DarkField
+                  label={isRecruitment ? "Candidate & Mandate Sourcing Channels" : "Preferred Lead Sources"}
+                  required
+                  error={form.formState.errors.preferredLeadSources?.message as string}
+                >
                   <Controller
                     control={form.control}
                     name="preferredLeadSources"
                     render={({ field }) => (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-2.5 sm:grid-cols-2">
                         {LEAD_SOURCES.map((s) => {
                           const checked = field.value?.includes(s.value);
                           return (
                             <label
                               key={s.value}
                               className={cn(
-                                "flex items-start gap-2 rounded-lg border p-3 cursor-pointer transition-all",
-                                checked ? "border-brand bg-brand/5" : "border-border hover:border-brand/40"
+                                "flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition-all",
+                                checked
+                                  ? theme.cardSelectedClass
+                                  : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
                               )}
                             >
                               <Checkbox
@@ -760,8 +1633,8 @@ export function PublicPartnerApply() {
                                 }}
                               />
                               <div>
-                                <p className="text-xs font-medium">{s.label}</p>
-                                <p className="text-[10px] text-muted-foreground">Default partner share: {s.defaultPartnerPct}%</p>
+                                <p className="text-xs font-medium text-slate-100">{s.label}</p>
+                                <p className="text-[11px] text-slate-400">Default partner share: {s.defaultPartnerPct}%</p>
                               </div>
                             </label>
                           );
@@ -769,183 +1642,185 @@ export function PublicPartnerApply() {
                       </div>
                     )}
                   />
-                </Field>
+                </DarkField>
 
-                <Field label="Additional notes (optional)" error={form.formState.errors.modelSpecificNotes?.message as string}>
-                  <Textarea {...form.register("modelSpecificNotes")} rows={3} placeholder="Anything else we should know? Specializations, existing client pipeline, infrastructure specifics, etc." />
-                </Field>
-              </CardContent>
-            </Card>
-          )}
+                {/* Documents Section */}
+                <div className="border-t border-slate-800/80 pt-5 space-y-3">
+                  <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                    Supporting Documents
+                  </p>
 
-          {/* Step 8: Documents & Declarations */}
-          {step === 8 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Documents &amp; declarations</CardTitle>
-                <CardDescription>Confirm the documents you can provide and accept the declarations.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Documents you can provide</p>
-                  <Controller
-                    control={form.control}
-                    name="hasGstCertificate"
-                    render={({ field }) => (
-                      <label className="flex items-center gap-2 rounded-lg border p-3 cursor-pointer hover:bg-muted/40">
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                        <span className="text-sm">GST certificate</span>
-                      </label>
-                    )}
+                  <DocumentUploadRow
+                    label="GST Registration Certificate"
+                    checked={Boolean(values.hasGstCertificate)}
+                    fileName={values.gstDocName}
+                    onCheckedChange={(c) => form.setValue("hasGstCertificate", c, { shouldDirty: true })}
+                    onFileSelect={(name) => {
+                      form.setValue("gstDocName", name, { shouldDirty: true });
+                      form.setValue("hasGstCertificate", true, { shouldDirty: true });
+                    }}
                   />
-                  <Controller
-                    control={form.control}
-                    name="hasBusinessRegistration"
-                    render={({ field }) => (
-                      <label className="flex items-center gap-2 rounded-lg border p-3 cursor-pointer hover:bg-muted/40">
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                        <span className="text-sm">Business registration certificate (CIN / Trust / Society)</span>
-                      </label>
-                    )}
+
+                  <DocumentUploadRow
+                    label={
+                      isRecruitment
+                        ? "Business Registration / Staffing Entity Certificate (CIN / LLP / Shops & Est.)"
+                        : "Business Registration Certificate (CIN / Trust / Society)"
+                    }
+                    checked={Boolean(values.hasBusinessRegistration)}
+                    fileName={values.registrationDocName}
+                    onCheckedChange={(c) => form.setValue("hasBusinessRegistration", c, { shouldDirty: true })}
+                    onFileSelect={(name) => {
+                      form.setValue("registrationDocName", name, { shouldDirty: true });
+                      form.setValue("hasBusinessRegistration", true, { shouldDirty: true });
+                    }}
                   />
-                  <Controller
-                    control={form.control}
-                    name="hasInsurance"
-                    render={({ field }) => (
-                      <label className="flex items-center gap-2 rounded-lg border p-3 cursor-pointer hover:bg-muted/40">
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                        <span className="text-sm">Public liability / professional indemnity insurance (Centre partners)</span>
-                      </label>
-                    )}
+
+                  {isTrainingCentre && (
+                    <DocumentUploadRow
+                      label="Training Centre Lease / Ownership Proof & Floor Plan"
+                      checked={Boolean(values.hasPremisesProof)}
+                      fileName={values.premisesDocName}
+                      onCheckedChange={(c) => form.setValue("hasPremisesProof", c, { shouldDirty: true })}
+                      onFileSelect={(name) => {
+                        form.setValue("premisesDocName", name, { shouldDirty: true });
+                        form.setValue("hasPremisesProof", true, { shouldDirty: true });
+                      }}
+                    />
+                  )}
+
+                  <DocumentUploadRow
+                    label={
+                      isTrainingCentre
+                        ? "Public Liability / Centre Premises Insurance"
+                        : "PAN Card & Cancelled Cheque / Bank Proof"
+                    }
+                    checked={Boolean(values.hasInsurance)}
+                    fileName={values.insuranceDocName}
+                    onCheckedChange={(c) => form.setValue("hasInsurance", c, { shouldDirty: true })}
+                    onFileSelect={(name) => {
+                      form.setValue("insuranceDocName", name, { shouldDirty: true });
+                      form.setValue("hasInsurance", true, { shouldDirty: true });
+                    }}
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Declarations</p>
+                {/* Declarations Section */}
+                <div className="space-y-2.5">
+                  <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                    Mandatory Declarations
+                  </p>
                   <Controller
                     control={form.control}
                     name="agreesToBackgroundCheck"
                     render={({ field }) => (
-                      <label className={cn("flex items-start gap-2 rounded-lg border p-3 cursor-pointer", form.formState.errors.agreesToBackgroundCheck ? "border-rose-400" : "hover:bg-muted/40")}>
+                      <label
+                        className={cn(
+                          "flex items-start gap-2.5 rounded-xl border p-3.5 cursor-pointer transition-colors",
+                          form.formState.errors.agreesToBackgroundCheck
+                            ? "border-rose-500/70 bg-rose-500/5"
+                            : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        )}
+                      >
                         <Checkbox checked={field.value} onCheckedChange={field.onChange} className="mt-0.5" />
-                        <span className="text-sm">I consent to background verification of my organization, directors, and key personnel. *</span>
+                        <span className="text-sm text-slate-200">
+                          I consent to background verification of my organization, directors, and key personnel. *
+                        </span>
                       </label>
                     )}
                   />
                   {form.formState.errors.agreesToBackgroundCheck && (
-                    <p className="text-xs text-rose-500">{form.formState.errors.agreesToBackgroundCheck.message as string}</p>
+                    <p className="text-xs text-rose-400">{form.formState.errors.agreesToBackgroundCheck.message as string}</p>
                   )}
+
                   <Controller
                     control={form.control}
                     name="agreesToTerms"
                     render={({ field }) => (
-                      <label className={cn("flex items-start gap-2 rounded-lg border p-3 cursor-pointer", form.formState.errors.agreesToTerms ? "border-rose-400" : "hover:bg-muted/40")}>
+                      <label
+                        className={cn(
+                          "flex items-start gap-2.5 rounded-xl border p-3.5 cursor-pointer transition-colors",
+                          form.formState.errors.agreesToTerms
+                            ? "border-rose-500/70 bg-rose-500/5"
+                            : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        )}
+                      >
                         <Checkbox checked={field.value} onCheckedChange={field.onChange} className="mt-0.5" />
-                        <span className="text-sm">I have read and accept the JOBSONN Partner Program <button type="button" onClick={() => toast.info("Terms document opens in a new tab (simulated)")} className="text-brand underline">terms &amp; conditions</button>. *</span>
+                        <span className="text-sm text-slate-200">
+                          I have read and accept the JOBSONN Partner Program{" "}
+                          <button
+                            type="button"
+                            onClick={() => toast.info("JOBSONN Partner Terms & Settlement Norms")}
+                            className={cn("underline", theme.accentText)}
+                          >
+                            terms &amp; norms
+                          </button>
+                          . *
+                        </span>
                       </label>
                     )}
                   />
                   {form.formState.errors.agreesToTerms && (
-                    <p className="text-xs text-rose-500">{form.formState.errors.agreesToTerms.message as string}</p>
+                    <p className="text-xs text-rose-400">{form.formState.errors.agreesToTerms.message as string}</p>
                   )}
+
                   <Controller
                     control={form.control}
                     name="acknowledgesAccuracy"
                     render={({ field }) => (
-                      <label className={cn("flex items-start gap-2 rounded-lg border p-3 cursor-pointer", form.formState.errors.acknowledgesAccuracy ? "border-rose-400" : "hover:bg-muted/40")}>
+                      <label
+                        className={cn(
+                          "flex items-start gap-2.5 rounded-xl border p-3.5 cursor-pointer transition-colors",
+                          form.formState.errors.acknowledgesAccuracy
+                            ? "border-rose-500/70 bg-rose-500/5"
+                            : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        )}
+                      >
                         <Checkbox checked={field.value} onCheckedChange={field.onChange} className="mt-0.5" />
-                        <span className="text-sm">I confirm that all information provided in this application is accurate and complete to the best of my knowledge. *</span>
+                        <span className="text-sm text-slate-200">
+                          I confirm that all information provided in this application is accurate and complete. *
+                        </span>
                       </label>
                     )}
                   />
                   {form.formState.errors.acknowledgesAccuracy && (
-                    <p className="text-xs text-rose-500">{form.formState.errors.acknowledgesAccuracy.message as string}</p>
+                    <p className="text-xs text-rose-400">{form.formState.errors.acknowledgesAccuracy.message as string}</p>
                   )}
                 </div>
 
-                <Field label="Additional notes (optional)" error={form.formState.errors.additionalNotes?.message as string}>
-                  <Textarea {...form.register("additionalNotes")} rows={3} placeholder="Anything else you'd like the review team to know?" />
-                </Field>
-              </CardContent>
-            </Card>
-          )}
+                <DarkField label="Additional Notes (Optional)" error={form.formState.errors.additionalNotes?.message as string}>
+                  <Textarea className={inputCls} {...form.register("additionalNotes")} rows={2} placeholder="Anything else you'd like the partnership review team to know?" />
+                </DarkField>
 
-          {/* Step 9: Review */}
-          {step === 9 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Review &amp; submit</CardTitle>
-                <CardDescription>Double-check your application before submitting. You can edit any section by clicking its step above.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <ReviewSection title="Model" onEdit={() => setStep(1)}>
-                  <p className="text-sm">{MODEL_LABELS[values.model]}</p>
-                </ReviewSection>
-                <ReviewSection title="Basic info" onEdit={() => setStep(2)}>
-                  <p className="text-sm">{values.applicantName} · {values.email} · {values.phone}</p>
-                  <p className="text-xs text-muted-foreground">{values.designation}</p>
-                </ReviewSection>
-                <ReviewSection title="Organization" onEdit={() => setStep(3)}>
-                  <p className="text-sm">{values.organizationName} ({values.legalName})</p>
-                  <p className="text-xs text-muted-foreground">{values.organizationType} · Est. {values.establishedYear} · {values.headquarterCity}, {values.headquarterState}</p>
-                </ReviewSection>
-                <ReviewSection title="Financial" onEdit={() => setStep(4)}>
-                  <p className="text-sm">Annual revenue: ₹{values.annualRevenue.toLocaleString("en-IN")} · {values.fundingSource}</p>
-                  <p className="text-xs text-muted-foreground">Bank: {values.bankAccountName} · IFSC: {values.bankIfsc} · PAN: {values.panNumber}</p>
-                </ReviewSection>
-                <ReviewSection title="Territory" onEdit={() => setStep(5)}>
-                  <p className="text-sm">{values.territoryType === "exclusive" ? "Exclusive" : "Non-exclusive"} · {values.primaryCity}, {values.primaryState}</p>
-                  {values.additionalCities && <p className="text-xs text-muted-foreground">Additional: {values.additionalCities}</p>}
-                </ReviewSection>
-                <ReviewSection title="Experience" onEdit={() => setStep(6)}>
-                  <p className="text-sm">{values.yearsInBusiness} years · {values.teamSize} team members</p>
-                  <p className="text-xs text-muted-foreground line-clamp-2">{values.priorTrainingExperience}</p>
-                </ReviewSection>
-                <ReviewSection title="Model-specific" onEdit={() => setStep(7)}>
-                  <p className="text-sm">{values.preferredPrograms.length} program(s) selected</p>
-                  <p className="text-xs text-muted-foreground">{values.preferredLeadSources.length} lead source(s) preferred</p>
-                </ReviewSection>
-                <ReviewSection title="Declarations" onEdit={() => setStep(8)}>
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    {values.hasGstCertificate && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> GST</Badge>}
-                    {values.hasBusinessRegistration && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> Reg</Badge>}
-                    {values.hasInsurance && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> Insurance</Badge>}
-                    {values.agreesToBackgroundCheck && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> BG check</Badge>}
-                    {values.agreesToTerms && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> Terms</Badge>}
-                    {values.acknowledgesAccuracy && <Badge variant="secondary" className="gap-1"><CheckCircle2 className="h-2.5 w-2.5" /> Accuracy</Badge>}
-                  </div>
-                </ReviewSection>
-
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span className="text-muted-foreground">
-                    Submitting this application does not constitute a binding agreement. JOBSONN will review and respond
-                    within 5–10 business days. Final terms are governed by the signed partner agreement.
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200/90">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <span>
+                    Submitting this application does not constitute a binding agreement. JOBSONN will review and respond within 5–10 business days.
                   </span>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </DarkSectionCard>
           )}
 
-          {/* Navigation */}
-          <div className="flex items-center justify-between gap-3">
+          {/* Back & Continue / Submit Footer */}
+          <div className="flex items-center justify-between gap-3 pt-2">
             <Button
               type="button"
               variant="outline"
               onClick={goBack}
-              disabled={step === 1}
-              className="gap-1.5"
+              disabled={step === 1 || isSubmitting}
+              className="gap-1.5 border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-40"
             >
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
             <div className="flex items-center gap-2">
-              {step < STEPS.length ? (
-                <Button type="button" onClick={goNext} className="gap-1.5">
-                  Next <ArrowRight className="h-4 w-4" />
+              {step < steps.length ? (
+                <Button type="button" onClick={goNext} className={cn("gap-1.5 px-6", theme.continueBtnClass)}>
+                  Continue <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button type="submit" className="gap-1.5">
-                  <Send className="h-4 w-4" /> Submit application
+                <Button type="submit" disabled={isSubmitting} className={cn("gap-1.5 px-6", theme.continueBtnClass)}>
+                  <Send className="h-4 w-4" /> {isSubmitting ? "Submitting…" : "Submit Application"}
                 </Button>
               )}
             </div>
@@ -959,30 +1834,202 @@ export function PublicPartnerApply() {
 // ─────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────
-function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+function DarkSectionCard({
+  title,
+  description,
+  badge,
+  badgeClass,
+  children,
+}: {
+  title: string;
+  description: string;
+  badge: string;
+  badgeClass: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-800/90 bg-[#0d1526]/90 p-5 shadow-xl sm:p-6">
+      <div className="mb-5 flex flex-col gap-2 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-white">{title}</h2>
+          <p className="mt-0.5 text-xs text-slate-400">{description}</p>
+        </div>
+        <Badge variant="outline" className={cn("w-fit text-[10px] font-bold tracking-wider", badgeClass)}>
+          {badge}
+        </Badge>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function DarkField({
+  label,
+  required,
+  error,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  error?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs">
-        {label} {required && <span className="text-rose-500">*</span>}
+      <Label className="text-xs font-medium text-slate-300">
+        {label} {required && <span className="text-rose-400">*</span>}
       </Label>
       {children}
-      {error && <p className="text-xs text-rose-500">{error}</p>}
+      {error && <p className="text-xs text-rose-400">{error}</p>}
     </div>
   );
 }
 
-function ReviewSection({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
+function DocumentUploadRow({
+  label,
+  checked,
+  fileName,
+  onCheckedChange,
+  onFileSelect,
+}: {
+  label: string;
+  checked: boolean;
+  fileName?: string;
+  onCheckedChange: (checked: boolean) => void;
+  onFileSelect: (name: string) => void;
+}) {
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
   return (
-    <div className="rounded-lg border bg-muted/20 p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
-          <div className="mt-1">{children}</div>
-        </div>
-        <Button type="button" variant="ghost" size="sm" onClick={onEdit} className="h-7 text-xs">
-          Edit
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <label className="flex items-center gap-2.5 cursor-pointer">
+        <Checkbox checked={checked} onCheckedChange={(c) => onCheckedChange(Boolean(c))} />
+        <span className="text-sm text-slate-200">{label}</span>
+      </label>
+      <div className="flex items-center gap-2">
+        {fileName && <span className="text-xs text-slate-400 truncate max-w-[180px]">{fileName}</span>}
+        <input
+          ref={inputRef}
+          type="file"
+          className="hidden"
+          accept=".pdf,.jpg,.jpeg,.png"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onFileSelect(f.name);
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => inputRef.current?.click()}
+          className="h-8 gap-1.5 border-slate-700 bg-slate-900 text-xs text-slate-200 hover:bg-slate-800 hover:text-white"
+        >
+          <Upload className="h-3 w-3" /> {fileName ? "Replace" : "Attach"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function SearchableMultiSelect({
+  options,
+  value,
+  onChange,
+  placeholder,
+  searchPlaceholder,
+  badgeClass,
+}: {
+  options: string[];
+  value: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+  searchPlaceholder: string;
+  badgeClass: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+
+  const toggle = (item: string) => {
+    if (value.includes(item)) {
+      onChange(value.filter((v) => v !== item));
+    } else {
+      onChange([...value, item]);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className={cn(
+              "h-10 w-full justify-between rounded-md border-slate-700/80 bg-slate-950/70 px-3 text-sm font-normal hover:bg-slate-900 hover:text-slate-100",
+              value.length > 0 ? "text-slate-100" : "text-slate-500"
+            )}
+          >
+            <span className="truncate">
+              {value.length > 0 ? `${value.length} selected` : placeholder}
+            </span>
+            <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[var(--radix-popover-trigger-width)] border-slate-800 bg-slate-950 p-0 text-slate-100" align="start">
+          <Command className="bg-slate-950 text-slate-100">
+            <CommandInput placeholder={searchPlaceholder} className="text-slate-100 placeholder:text-slate-500" />
+            <CommandList>
+              <CommandEmpty className="py-4 text-center text-xs text-slate-400">No matching options found.</CommandEmpty>
+              <CommandGroup>
+                {options.map((opt) => {
+                  const selected = value.includes(opt);
+                  return (
+                    <CommandItem
+                      key={opt}
+                      value={opt}
+                      onSelect={() => toggle(opt)}
+                      className="cursor-pointer text-slate-200 aria-selected:bg-slate-800 aria-selected:text-white"
+                    >
+                      <span
+                        className={cn(
+                          "mr-2 flex h-4 w-4 items-center justify-center rounded border",
+                          selected ? badgeClass : "border-slate-700"
+                        )}
+                      >
+                        {selected && <Check className="h-3 w-3" />}
+                      </span>
+                      <span>{opt}</span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((item) => (
+            <Badge
+              key={item}
+              variant="outline"
+              className={cn("gap-1 pr-1 text-[11px] font-medium", badgeClass)}
+            >
+              <span>{item}</span>
+              <button
+                type="button"
+                onClick={() => toggle(item)}
+                aria-label={`Remove ${item}`}
+                className="rounded-full p-0.5 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -262,8 +262,11 @@ export function IndustryHierarchyScreen({ onNavigate }: IndustryHierarchyScreenP
     setTimeout(() => {
       setIsSaving(false);
       toast.success("Industry hierarchy and mapping saved successfully!");
-      if (onNavigate && getStoredPortalChoice() !== "employer") {
-        onNavigate("category-hierarchy");
+      const choice = getStoredPortalChoice();
+      if (onNavigate && choice !== "employer") {
+        if (choice === "recruiter") onNavigate("recruitment-registration");
+        else if (choice === "training-admin") onNavigate("training-centre-registration");
+        else onNavigate("registrations-licences");
       }
     }, 400);
   };
@@ -282,8 +285,11 @@ export function IndustryHierarchyScreen({ onNavigate }: IndustryHierarchyScreenP
     setTimeout(() => {
       setIsSaving(false);
       toast.success("Industry hierarchy and mapping saved successfully!");
-      if (onNavigate && getStoredPortalChoice() !== "employer") {
-        onNavigate("category-hierarchy");
+      const choice = getStoredPortalChoice();
+      if (onNavigate && choice !== "employer") {
+        if (choice === "recruiter") onNavigate("recruitment-registration");
+        else if (choice === "training-admin") onNavigate("training-centre-registration");
+        else onNavigate("registrations-licences");
       }
     }, 400);
   };
