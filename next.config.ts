@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   // Reduce memory pressure in dev: don't cache page data aggressively
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
+    turbopackLazyDynamicImports: true,
   },
   // Security headers
   async headers() {

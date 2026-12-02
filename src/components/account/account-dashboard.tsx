@@ -16,9 +16,7 @@ import { PersonalInfoScreen } from "./screens/personal-info-screen";
 import { CommunicationScreen } from "./screens/communication-screen";
 import { BusinessProfileScreen } from "./screens/business-profile-screen";
 import { LegalTaxInfoScreen } from "./screens/legal-tax-info-screen";
-import { CompanyInfoScreen } from "./screens/company-info-screen";
 import { IndustryHierarchyScreen } from "./screens/industry-hierarchy-screen";
-import { CategoryHierarchyScreen } from "./screens/category-hierarchy/category-hierarchy-screen";
 import { LegalDocumentsScreen } from "./screens/legal-documents-screen";
 import { WorkExperienceScreen } from "./screens/work-experience-screen";
 import { EducationQualificationsScreen } from "./screens/education-qualifications-screen";
@@ -32,6 +30,7 @@ import {
   AccountTypeSelectionScreen,
   subscribePortalChoice,
   getStoredPortalChoice,
+  syncStoredPortalChoice,
 } from "./screens/account-type-selection-screen";
 import { SecurityScreen } from "./screens/security-screen";
 import { PrivacyScreen } from "./screens/privacy-screen";
@@ -44,6 +43,7 @@ import { AgentProfileScreen, AGENT_SECTION_LABELS, type AgentRole, type AgentSec
 import { OrganizationProvider } from "./organization-context";
 import { useAuthUser } from "@/lib/auth-store";
 import { useNav } from "@/lib/store";
+import { PublicPartnerApply } from "@/portals/public/PublicPartnerApply";
 
 // ============================================================
 // Types & Nav Item Configuration
@@ -54,11 +54,8 @@ export type NavId =
   | "communication"
   | "business"
   | "legal-tax"
-  | "company-info"
   | "gstn"
-  | "company"
   | "industry"
-  | "category-hierarchy"
   | "documents"
   | "security"
   | "privacy"
@@ -86,7 +83,9 @@ export type NavId =
   | "resume-documents"
   | "address-master"
   | "registrations-licences"
-  | "account-type";
+  | "account-type"
+  | "training-centre-registration"
+  | "recruitment-registration";
 
 export interface NavGroup {
   title: string;
@@ -118,9 +117,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "business", label: "Business profile", title: "Business Profile", description: "Define how your company, capabilities, and industrial offerings appear to prospective enterprise clients.", icon: Building2, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400", badge: "Active", badgeType: "verified" },
       { id: "legal-tax", label: "Legal & Tax Info", title: "Legal & Tax Information", description: "Manage GSTN, tax registrations, and statutory identifiers.", icon: FileText, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400", badge: "Verified", badgeType: "verified" },
       { id: "address-master", label: "Address Master", title: "Address Master", description: "Manage registered, billing and shipping addresses for your organization.", icon: MapPin, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
-      { id: "company-info", label: "Company Info", title: "Company Information", description: "Maintain registered company details, addresses, and operating information.", icon: BriefcaseBusiness, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
       { id: "industry", label: "Industry hierarchy", title: "Industry Hierarchy", description: "Map your business across industries, sectors, and categories.", icon: Network, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
-      { id: "category-hierarchy", label: "Category hierarchy", title: "Category Hierarchy", description: "Choose the categories and subcategories applicable to your business as registered, industry and operations.", icon: FolderTree, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
+      { id: "recruitment-registration", label: "Recruiter Portal", title: "Recruitment & Staffing Partner", description: "Recruit and place JOBSONN-trained candidates against live hiring mandates.", icon: BriefcaseBusiness, color: "bg-teal-500/15 text-teal-600 dark:text-teal-400" },
+      { id: "training-centre-registration", label: "Training & Admin Portal", title: "Authorized Training Centre Partner", description: "Operate a mandatory JOBSONN-authorized physical training centre.", icon: GraduationCap, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
       { id: "registrations-licences", label: "Registrations & Licences", title: "Registrations & Licences", description: "Select applicable government registrations, licences and approvals for your business.", icon: ShieldCheck, color: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
       { id: "documents", label: "Legal docs & Verify", title: "Legal Documents & Verification", description: "Store and verify licenses, certificates, and legal documents.", icon: FolderCheck, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400", badge: "5 Docs", badgeType: "pro" },
     ],
@@ -160,9 +159,6 @@ function normalizeNavId(id: string | null | undefined): NavId | null {
   if (lower === "legal-tax" || lower === "legal-tax-info" || lower === "gstn" || lower === "tax") {
     return "legal-tax";
   }
-  if (lower === "company-info" || lower === "company") {
-    return "company-info";
-  }
   if (lower === "business" || lower === "business-profile") {
     return "business";
   }
@@ -172,8 +168,11 @@ function normalizeNavId(id: string | null | undefined): NavId | null {
   if (lower === "industry" || lower === "industries" || lower === "industry-hierarchy") {
     return "industry";
   }
-  if (lower === "category-hierarchy" || lower === "categories" || lower === "category") {
-    return "category-hierarchy";
+  if (lower === "recruitment-registration" || lower === "recruitment-partner" || lower === "recruitment") {
+    return "recruitment-registration";
+  }
+  if (lower === "training-centre-registration" || lower === "training-centre" || lower === "training-partner") {
+    return "training-centre-registration";
   }
   return lower as NavId;
 }
@@ -181,9 +180,7 @@ function normalizeNavId(id: string | null | undefined): NavId | null {
 function isNavActive(itemId: NavId, activeNav: NavId): boolean {
   if (activeNav === itemId) return true;
   if (itemId === "legal-tax" && (activeNav === "gstn" || (activeNav as string) === "tax")) return true;
-  if (itemId === "company-info" && (activeNav as string) === "company") return true;
   if (itemId === "industry" && ((activeNav as string) === "industries" || (activeNav as string) === "industry-hierarchy")) return true;
-  if (itemId === "category-hierarchy" && ((activeNav as string) === "categories" || (activeNav as string) === "category")) return true;
   return false;
 }
 
@@ -191,7 +188,7 @@ function isNavActive(itemId: NavId, activeNav: NavId): boolean {
 // Main Account Dashboard Component
 // ============================================================
 export function AccountDashboard() {
-  const { navigate } = useNav();
+  const { navigate, setRole } = useNav();
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const authUser = useAuthUser();
@@ -400,7 +397,8 @@ export function AccountDashboard() {
           ...businessGroup,
           items: businessGroup.items.filter(
             (item) =>
-              item.id !== "category-hierarchy" &&
+              item.id !== "recruitment-registration" &&
+              item.id !== "training-centre-registration" &&
               item.id !== "registrations-licences" &&
               item.id !== "documents"
           ),
@@ -420,7 +418,26 @@ export function AccountDashboard() {
     return visibleNavGroups.flatMap((g) => g.items);
   }, [visibleNavGroups]);
 
-  const activeNavItem = allNavItems.find((item) => item.id === activeNav) ?? allNavItems[0];
+  const activeNavItem =
+    activeNav === "training-centre-registration"
+      ? {
+          id: "training-centre-registration" as NavId,
+          label: "Training Centre Partner",
+          title: "Authorized Training Centre Partner",
+          description: "Operate a mandatory JOBSONN-authorized physical training centre.",
+          icon: GraduationCap,
+          color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400",
+        }
+      : activeNav === "recruitment-registration"
+      ? {
+          id: "recruitment-registration" as NavId,
+          label: "Recruitment & Staffing Partner",
+          title: "Recruitment & Staffing Partner",
+          description: "Recruit and place JOBSONN-trained candidates against live hiring mandates.",
+          icon: BriefcaseBusiness,
+          color: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+        }
+      : allNavItems.find((item) => item.id === activeNav) ?? allNavItems[0];
   const activeParentLabel = visibleNavGroups.find((group) => group.items.some((item) => item.id === activeNav))?.title ?? "Profile Account";
 
   // Filtered nav groups when user searches in the sidebar
@@ -443,12 +460,20 @@ export function AccountDashboard() {
     }
     if (
       isEmployerPortal &&
-      (normalized === "category-hierarchy" ||
+      (normalized === "recruitment-registration" ||
+        normalized === "training-centre-registration" ||
         normalized === "registrations-licences" ||
         normalized === "documents")
     ) {
       setActiveNav("business");
       return;
+    }
+    if (normalized === "recruitment-registration") {
+      syncStoredPortalChoice("recruiter");
+      setRole("recruiter");
+    } else if (normalized === "training-centre-registration") {
+      syncStoredPortalChoice("training-admin");
+      setRole("platform_admin");
     }
     // Gate: if account type hasn't been selected yet, only allow navigation
     // to always-enabled items: Overview & Identity items + Security & Governance
@@ -470,9 +495,9 @@ export function AccountDashboard() {
     setActiveNav(normalized);
     setMobileDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isEmployeeRole, hasAccountType]);
+  }, [isEmployeeRole, isEmployerPortal, hasAccountType, setRole]);
 
-  const isHierarchyScreen = activeNav === "industry" || activeNav === "category-hierarchy";
+  const isHierarchyScreen = activeNav === "industry";
 
   const [docCount, setDocCount] = useState<number>(5);
 
@@ -706,19 +731,29 @@ export function AccountDashboard() {
                 <AccountTypeSelectionScreen onNavigate={handleNavigate} />
               )}
 
+              {activeNav === "training-centre-registration" && (
+                <PublicPartnerApply
+                  flow="training-centre"
+                  embedded
+                  onContinue={() => handleNavigate("registrations-licences")}
+                  onExit={() => handleNavigate("account-type")}
+                />
+              )}
+
+              {activeNav === "recruitment-registration" && (
+                <PublicPartnerApply
+                  flow="recruitment"
+                  embedded
+                  onContinue={() => handleNavigate("registrations-licences")}
+                  onExit={() => handleNavigate("account-type")}
+                />
+              )}
+
               {(activeNav === "legal-tax" || activeNav === "gstn") && !isEmployeeRole && (
                 <LegalTaxInfoScreen onNavigate={handleNavigate} />
               )}
 
-              {(activeNav === "company-info" || (activeNav as string) === "company") && (
-                <CompanyInfoScreen onNavigate={handleNavigate} />
-              )}
-
               {activeNav === "industry" && <IndustryHierarchyScreen onNavigate={handleNavigate} />}
-
-              {activeNav === "category-hierarchy" && !isEmployerPortal && (
-                <CategoryHierarchyScreen onNavigate={handleNavigate} />
-              )}
 
               {activeNav === "documents" && !isEmployerPortal && <LegalDocumentsScreen />}
 

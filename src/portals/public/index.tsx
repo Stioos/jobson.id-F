@@ -113,7 +113,13 @@ export function render(route: string): React.ReactNode {
     case "partner-faqs":
       return <PublicPartnerFaqs />;
     case "partner-apply":
-      return <PublicPartnerApply />;
+      if (parts[1] === "training-centre") {
+        return <PublicPartnerApply flow="training-centre" />;
+      }
+      if (parts[1] === "recruitment") {
+        return <PublicPartnerApply flow="recruitment" />;
+      }
+      return <PublicPartnerApply flow="general" />;
     case "programs":
       if (!parts[1]) return <PublicPrograms />;
       if (

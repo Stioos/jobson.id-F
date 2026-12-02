@@ -55,14 +55,6 @@ export function OverviewScreen({
       tag: "Verified",
     },
     {
-      id: "company-info",
-      title: "Company info",
-      desc: "Organization identity & operating details",
-      status: "verified",
-      icon: BriefcaseBusiness,
-      tag: "Active",
-    },
-    {
       id: "industry",
       title: "Ecosystem & taxonomy hierarchy",
       desc: "Select core ecosystem, categories & products",
