@@ -229,7 +229,7 @@ export function WorkExperienceScreen({ onNavigate }: WorkExperienceScreenProps) 
               <Briefcase className="h-6 w-6" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-foreground dark:text-white">Work Experience</h3>
+              <h3 className="text-base font-bold text-foreground md:hidden dark:text-white">Work Experience</h3>
               <p className="text-xs text-muted-foreground dark:text-slate-400">{records.length} record{records.length === 1 ? "" : "s"} · {companiesCount} compan{companiesCount === 1 ? "y" : "ies"} · {totalProjects} project{totalProjects === 1 ? "" : "s"}</p>
             </div>
           </div>

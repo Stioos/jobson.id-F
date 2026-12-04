@@ -81,14 +81,7 @@ export function CareerPreferencesScreen({ onNavigate }: CareerPreferencesScreenP
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <section className="rounded-3xl border border-border bg-card/80 p-6 shadow-soft backdrop-blur-sm sm:p-7 dark:border-white/10 dark:bg-slate-900/60 dark:shadow-none">
-        <div className="flex items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400">
-            <Target className="h-6 w-6" />
-          </span>
-        </div>
-      </section>
+      {/* Screen title & description render in the dashboard header */}
 
       {/* Desired Job Title & Category */}
       <section className="rounded-3xl border border-border bg-card/80 p-6 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60 dark:shadow-none">

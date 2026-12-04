@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -22,6 +22,9 @@ interface SearchableComboboxProps {
   emptyText?: string;
   allowManualEntry?: boolean;
   manualEntryPlaceholder?: string;
+  showSearchIcon?: boolean;
+  selectedValues?: string[];
+  keepOpenOnSelect?: boolean;
   className?: string;
   disabled?: boolean;
 }
@@ -43,12 +46,16 @@ export function SearchableCombobox({
   emptyText = "No results found.",
   allowManualEntry = false,
   manualEntryPlaceholder = "Enter manually…",
+  showSearchIcon = false,
+  selectedValues,
+  keepOpenOnSelect = false,
   className,
   disabled = false,
 }: SearchableComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [manualMode, setManualMode] = React.useState(false);
   const [manualValue, setManualValue] = React.useState("");
+  const [searchQuery, setSearchQuery] = React.useState("");
 
   // Normalize incoming options
   const normalized: ComboboxOption[] = React.useMemo(
@@ -74,9 +81,12 @@ export function SearchableCombobox({
 
   const handleSelect = (val: string) => {
     onChange(val);
-    setOpen(false);
+    if (!keepOpenOnSelect) {
+      setOpen(false);
+    }
     setManualMode(false);
     setManualValue("");
+    setSearchQuery("");
   };
 
   const handleManualSubmit = () => {
@@ -85,32 +95,49 @@ export function SearchableCombobox({
     handleSelect(trimmed);
   };
 
+  const isSelectedVal = (val: string) =>
+    selectedValues ? selectedValues.includes(val) : value === val;
+
   const triggerLabel = React.useMemo(() => {
+    if (selectedValues && selectedValues.length > 0) {
+      return selectedValues
+        .map((v) => normalized.find((o) => o.value === v)?.label ?? v)
+        .join(", ");
+    }
     if (!value) return null;
     const found = normalized.find((o) => o.value === value);
     return found ? found.label : value; // show custom/manual value as-is
-  }, [value, normalized]);
+  }, [value, selectedValues, normalized]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            "h-9 w-full justify-between rounded-lg px-3 text-xs font-normal",
-            !value && "text-muted-foreground",
+            "h-10 w-full justify-between rounded-xl border border-border bg-background px-3 text-xs font-normal text-foreground shadow-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:border-violet-500 focus-visible:ring-2 focus-visible:ring-violet-500/20 dark:border-white/10 dark:bg-slate-950/60 dark:text-white dark:hover:bg-white/[0.04]",
+            open && "border-violet-500/60 ring-2 ring-violet-500/15",
+            !value && (!selectedValues || selectedValues.length === 0) && "text-muted-foreground dark:text-slate-400",
             className
           )}
         >
-          <span className="truncate">{triggerLabel || placeholder}</span>
+          <span className="flex min-w-0 items-center gap-2 truncate">
+            {showSearchIcon && (
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
+            <span className="truncate">{triggerLabel || placeholder}</span>
+          </span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[min(22rem,calc(100vw-2rem))] p-0" align="start">
+      <PopoverContent
+        className="w-[var(--radix-popover-trigger-width)] min-w-[260px] max-w-[92vw] rounded-xl border border-border bg-popover p-0 shadow-xl dark:border-white/10"
+        align="start"
+      >
         {manualMode ? (
           <div className="flex flex-col gap-2 p-2">
             <input
@@ -152,23 +179,40 @@ export function SearchableCombobox({
           </div>
         ) : (
           <Command>
-            <CommandInput placeholder={searchPlaceholder} className="h-9 text-xs" />
-            <CommandList className="max-h-64">
-              <CommandEmpty>{emptyText}</CommandEmpty>
+            <CommandInput
+              placeholder={searchPlaceholder}
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              className="h-10 text-xs"
+            />
+            <CommandList className="max-h-64 p-1">
+              <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+                {allowManualEntry && searchQuery.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelect(searchQuery.trim())}
+                    className="mx-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add &ldquo;{searchQuery.trim()}&rdquo;
+                  </button>
+                ) : (
+                  emptyText
+                )}
+              </CommandEmpty>
               {hasGroups
                 ? grouped.map(([group, items]) => (
                     <CommandGroup key={group} heading={group} className="text-[10px] uppercase tracking-wide text-muted-foreground">
                       {items.map((o) => (
                         <CommandItem
                           key={o.value}
-                          value={o.value}
-                          onSelect={handleSelect}
-                          className="text-xs"
+                          value={`${o.label} ${o.value}`}
+                          onSelect={() => handleSelect(o.value)}
+                          className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                         >
                           <Check
                             className={cn(
-                              "mr-2 h-3.5 w-3.5",
-                              value === o.value ? "opacity-100" : "opacity-0"
+                              "mr-2 h-3.5 w-3.5 text-violet-600 dark:text-violet-400",
+                              isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                             )}
                           />
                           {o.label}
@@ -181,14 +225,14 @@ export function SearchableCombobox({
                     {normalized.map((o) => (
                       <CommandItem
                         key={o.value}
-                        value={o.value}
-                        onSelect={handleSelect}
-                        className="text-xs"
+                        value={`${o.label} ${o.value}`}
+                        onSelect={() => handleSelect(o.value)}
+                        className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                       >
                         <Check
                           className={cn(
-                            "mr-2 h-3.5 w-3.5",
-                            value === o.value ? "opacity-100" : "opacity-0"
+                            "mr-2 h-3.5 w-3.5 text-violet-600 dark:text-violet-400",
+                            isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                           )}
                         />
                         {o.label}
@@ -197,11 +241,11 @@ export function SearchableCombobox({
                   </CommandGroup>
                 )}
               {allowManualEntry && (
-                <CommandGroup>
+                <CommandGroup className="mt-1 border-t border-border/60 pt-1 dark:border-white/10">
                   <CommandItem
                     value="__manual_entry__"
                     onSelect={() => setManualMode(true)}
-                    className="text-xs text-cyan-600 dark:text-cyan-400"
+                    className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium text-violet-600 data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-violet-700 dark:text-violet-400 dark:data-[selected=true]:bg-violet-500/20"
                   >
                     <Plus className="mr-2 h-3.5 w-3.5" />
                     Other / Add manually

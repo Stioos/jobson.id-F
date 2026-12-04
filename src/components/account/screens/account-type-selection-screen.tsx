@@ -147,8 +147,10 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
 
     try {
       window.localStorage.setItem(SELECTED_PORTAL_KEY, option.id);
-      // Keep organization mode active so the Business & Verification flow stays visible for every portal choice
-      window.localStorage.setItem("webuos-agent-role", "organization");
+      window.localStorage.setItem(
+        "webuos-agent-role",
+        option.accountType === "employee" ? "employee" : "organization"
+      );
       portalChoiceListeners.forEach((l) => l());
     } catch {
       // ignore storage failures
@@ -159,21 +161,37 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
       setUser({ ...user, role: option.userRole });
     }
     saveUserData({
-      accountType: "employer",
+      accountType: option.accountType,
       professionalRole: option.professionalRole,
       businessIntent: option.businessIntent,
     });
 
-    toast.success(`${option.title} selected — opening Business Profile…`);
+    const targetSection =
+      option.id === "candidate"
+        ? "education-qualifications"
+        : option.id === "partner"
+          ? "partner-basic"
+          : option.id === "universal"
+            ? "university-basic"
+            : "business";
 
-    setTimeout(() => {
-      setIsNavigating(null);
-      if (onNavigate) {
-        onNavigate("business");
-      } else {
-        navigate(option.portal, option.route);
-      }
-    }, 200);
+    const toastLabel =
+      option.id === "candidate"
+        ? "Education & Qualifications"
+        : option.id === "partner"
+          ? "Partner Registration"
+          : option.id === "universal"
+            ? "University Registration"
+            : "Business Profile";
+
+    toast.success(`${option.title} selected — opening ${toastLabel}…`);
+
+    setIsNavigating(null);
+    if (onNavigate) {
+      onNavigate(targetSection);
+    } else {
+      navigate(option.portal, option.route);
+    }
   };
 
   return (
