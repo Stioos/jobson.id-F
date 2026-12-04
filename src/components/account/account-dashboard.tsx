@@ -6,8 +6,9 @@ import { useSearchParams, usePathname } from "next/navigation";
 import {
   Home, Mail, User, Building2, FileText, Network, FolderCheck,
   ShieldCheck, Lock, Bell, Sparkles, Clock,
-  Search, HelpCircle, Grid3x3, Check, ChevronDown,
-  Menu, X, BriefcaseBusiness, IdCard, Scale, GraduationCap, FileCheck2, FolderTree, MapPin
+  Search, HelpCircle, Grid3x3, Check, ChevronDown, ChevronsLeftRight,
+  Menu, X, BriefcaseBusiness, IdCard, Scale, GraduationCap, FileCheck2, FolderTree, MapPin,
+  Wallet, Star, School, Users, Target, Send
 } from "lucide-react";
 import { WebuosLogo } from "@/components/brand/webuos-logo";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,17 @@ import {
   getStoredPortalChoice,
   syncStoredPortalChoice,
 } from "./screens/account-type-selection-screen";
+import { PartnerRegistrationScreen, type PartnerSectionNavId } from "./screens/partner-registration-screen";
+import { UniversityRegistrationScreen, type UniversitySectionNavId } from "./screens/university-registration-screen";
+import {
+  INITIAL_PARTNER_FORM,
+  PARTNER_DRAFT_KEY,
+  PARTNER_NAV_ORDER,
+  computePartnerCompletion,
+  hydratePartnerForm,
+  resolvePartnerStepMeta,
+  validatePartnerStep,
+} from "@/lib/partner-registration";
 import { SecurityScreen } from "./screens/security-screen";
 import { PrivacyScreen } from "./screens/privacy-screen";
 import { NotificationsScreen } from "./screens/notifications-screen";
@@ -83,9 +95,9 @@ export type NavId =
   | "resume-documents"
   | "address-master"
   | "registrations-licences"
-  | "account-type"
-  | "training-centre-registration"
-  | "recruitment-registration";
+  | PartnerSectionNavId
+  | UniversitySectionNavId
+  | "account-type";
 
 export interface NavGroup {
   title: string;
@@ -109,6 +121,34 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "personal", label: "Personal info", title: "Personal Information", description: "Manage your personal details, profile photo, and identity verification.", icon: User, color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" },
       { id: "communication", label: "Communication", title: "Communication", description: "Manage your email, phone, and verified contact channels.", icon: Mail, color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400", badge: "Verified", badgeType: "verified" },
       { id: "account-type", label: "Account Type", title: "Account Type Selection", description: "Select your account type (Professional / Individual or Organizations / Business) and your role or business intent.", icon: User, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+    ],
+  },
+  {
+    title: "Partner Registration",
+    items: [
+      { id: "partner-basic", label: "Basic Information", title: "Basic Information", description: "Tell us about yourself and your organisation.", icon: User, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-profile", label: "Business Profile", title: "Business Profile", description: "Help us understand your current capabilities and reach.", icon: BriefcaseBusiness, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-financial", label: "Financial Capability", title: "Financial Capability", description: "Indicative figures used to tailor the right partnership plan.", icon: Wallet, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-territory", label: "Territory", title: "Territory", description: "Where do you want to operate? Protected territories for partners.", icon: MapPin, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-experience", label: "Experience", title: "Experience", description: "Select all areas where you have prior experience.", icon: Star, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-specific", label: "Centre / Model Details", title: "Centre / Model Requirements", description: "Physical training centre infrastructure or model-specific capabilities.", icon: Building2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-industry", label: "Industry Hierarchy", title: "Industry Hierarchy", description: "Primary industry, sub-sector, business category, domains & specializations.", icon: Network, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-documents", label: "Documents & Declarations", title: "Documents & Declarations", description: "Verification checklist and final partner declaration.", icon: FileCheck2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "partner-review", label: "Review & Submit", title: "Review & Submit", description: "Review everything before submitting your partner application.", icon: Send, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+    ],
+  },
+  {
+    title: "University Registration",
+    items: [
+      { id: "university-basic", label: "Basic Information", title: "Basic Information", description: "Primary coordinator, role, communication preferences and contact details.", icon: User, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-institution", label: "Institution Details", title: "Institution Details", description: "Institution type, governance, statutory registration, affiliation and campuses.", icon: Building2, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-accreditation", label: "Accreditation", title: "Accreditation", description: "NAAC, NBA accreditation records separated from UGC/AICTE regulatory approvals.", icon: ShieldCheck, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-academics", label: "Academic Details", title: "Academic Details", description: "Departments, courses, degree levels, students, faculty, placement and research.", icon: School, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-contacts", label: "Authorized Contacts", title: "Authorized Contacts", description: "Leadership, functional coordinators, nodal officer assignment and signatories.", icon: Users, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-objectives", label: "Partnership Objectives", title: "Partnership Objectives", description: "Goals, conditional programme scope and partnership implementation plan.", icon: Target, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-industry", label: "Industry Hierarchy", title: "Industry Hierarchy", description: "Primary industry, sub-sector, institution category, domain and specializations.", icon: Network, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-documents", label: "Documents & Declarations", title: "Documents & Declarations", description: "Document checklist, verified uploads, metadata and statutory declaration.", icon: FileCheck2, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
+      { id: "university-review", label: "Review & Submit", title: "Review & Submit", description: "Completion status, full application preview and final confirmation.", icon: Send, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
     ],
   },
   {
@@ -173,6 +213,15 @@ function normalizeNavId(id: string | null | undefined): NavId | null {
   }
   if (lower === "training-centre-registration" || lower === "training-centre" || lower === "training-partner") {
     return "training-centre-registration";
+  }
+  if (lower === "partner-registration" || lower === "partner-apply" || lower === "partner" || lower === "training-registration" || lower === "partner-model") {
+    return "partner-basic";
+  }
+  if (lower === "university-registration" || lower === "university-apply" || lower === "university" || lower === "college-registration" || lower === "university-model") {
+    return "university-basic";
+  }
+  if (lower === "employee-registration" || lower === "employee-apply" || lower === "candidate-registration") {
+    return "education-qualifications";
   }
   return lower as NavId;
 }
@@ -276,7 +325,10 @@ export function AccountDashboard() {
     getStoredPortalChoice,
     () => ""
   );
+  const isCandidatePortal = portalChoice === "candidate";
   const isEmployerPortal = portalChoice === "employer";
+  const isPartnerPortal = portalChoice === "partner";
+  const isUniversityPortal = portalChoice === "universal" || portalChoice === "university";
 
   const emailParam = searchParams.get("email");
   const phoneParam = searchParams.get("phone");
@@ -337,13 +389,62 @@ export function AccountDashboard() {
 
   const visibleNavGroups = useMemo(() => {
     const identityGroup = NAV_GROUPS.find((g) => g.title === "Overview & Identity")!;
+    const partnerRegGroup = NAV_GROUPS.find((g) => g.title === "Partner Registration")!;
+    const universityRegGroup = NAV_GROUPS.find((g) => g.title === "University Registration")!;
     const securityGroup = NAV_GROUPS.find((g) => g.title === "Security & Governance")!;
     const systemGroup = NAV_GROUPS.find((g) => g.title === "System & Resources")!;
     const businessGroup = NAV_GROUPS.find((g) => g.title === "Business & Verification")!;
     const agentsGroup = NAV_GROUPS.find((g) => g.title === "Agents")!;
 
+    const filteredBusinessGroup = {
+      ...businessGroup,
+      items: businessGroup.items.filter(
+        (item) =>
+          item.id !== "category-hierarchy" &&
+          item.id !== "registrations-licences" &&
+          item.id !== "documents"
+      ),
+    };
+
+    const inAccountTypeView = activeNav === "account-type";
+    const inPartnerFlow = activeNav.startsWith("partner-");
+    const inUniversityFlow = activeNav.startsWith("university-");
+    const inBusinessFlow = ["business", "legal-tax", "gstn", "address-master", "company-info", "company", "industry"].includes(activeNav);
+    const inCareerFlow = [
+      "education-qualifications", "skills-certifications", "work-experience",
+      "career-preferences", "projects-portfolio", "resume-documents",
+    ].includes(activeNav);
+
+    // While on Account Type Selection, keep the left sidebar minimal (only Overview & Identity, Security, System)
+    if (inAccountTypeView) {
+      return [
+        identityGroup,
+        securityGroup,
+        systemGroup,
+      ];
+    }
+
+    // ─── Partner Portal: individual 9 Partner Registration items in left sidebar ───
+    if (inPartnerFlow || (isPartnerPortal && !inBusinessFlow && !inCareerFlow)) {
+      return [
+        identityGroup,
+        partnerRegGroup,
+        securityGroup,
+        systemGroup,
+      ];
+    }
+
+    // ─── University Portal: individual 9 University Registration items in left sidebar ───
+    if (inUniversityFlow || (isUniversityPortal && !inBusinessFlow && !inCareerFlow)) {
+      return [
+        identityGroup,
+        universityRegGroup,
+        securityGroup,
+        systemGroup,
+      ];
+    }
+
     // ─── Agent roles (sales-agent, freelancer-agent, influencer, specialist) ───
-    // These use the "Agents" group with relabeled sections.
     if (agentRole || resolvedRole === "sales-agent" || resolvedRole === "freelancer-agent" || resolvedRole === "influencer" || resolvedRole === "specialist") {
       const roleLabelMap: Record<string, string> = {
         "sales-agent": "Sales Agent Profile",
@@ -367,8 +468,8 @@ export function AccountDashboard() {
       ];
     }
 
-    // ─── Employee / Candidate: career-focused sections ───
-    if (resolvedRole === "employee" || isEmployeeRole) {
+    // ─── Employee / Candidate: existing Career & Profile sections ───
+    if (inCareerFlow || isCandidatePortal || resolvedRole === "employee" || isEmployeeRole) {
       return [
         identityGroup,
         {
@@ -387,31 +488,14 @@ export function AccountDashboard() {
       ];
     }
 
-    // ─── Organization / Business: all business intents (sell, buy, both, brands) ───
-    // All business intents get the full Business & Verification group.
-    // The specific intent (sell/buy/both/brands) is stored and can be used
-    // to customize the business profile screen, but the sidebar sections
-    // remain the same across all 4 business intents.
-    const filteredBusinessGroup = isEmployerPortal
-      ? {
-          ...businessGroup,
-          items: businessGroup.items.filter(
-            (item) =>
-              item.id !== "recruitment-registration" &&
-              item.id !== "training-centre-registration" &&
-              item.id !== "registrations-licences" &&
-              item.id !== "documents"
-          ),
-        }
-      : businessGroup;
-
+    // ─── Employer / Organization: existing Business & Verification sections ───
     return [
       identityGroup,
-      filteredBusinessGroup,
+      isEmployerPortal ? filteredBusinessGroup : businessGroup,
       securityGroup,
       systemGroup,
     ];
-  }, [agentRole, isEmployeeRole, isEmployerPortal, resolvedRole]);
+  }, [activeNav, agentRole, isCandidatePortal, isEmployeeRole, isEmployerPortal, isPartnerPortal, isUniversityPortal, resolvedRole]);
 
   // Flattened nav items for searching & matching
   const allNavItems = useMemo(() => {
@@ -447,7 +531,11 @@ export function AccountDashboard() {
     return visibleNavGroups.map((g) => ({
       ...g,
       items: g.items.filter(
-        (i) => i.label.toLowerCase().includes(query) || g.title.toLowerCase().includes(query)
+        (i) =>
+          i.label.toLowerCase().includes(query) ||
+          (i.title || "").toLowerCase().includes(query) ||
+          (i.description || "").toLowerCase().includes(query) ||
+          g.title.toLowerCase().includes(query)
       ),
     })).filter((g) => g.items.length > 0);
   }, [sidebarSearch, visibleNavGroups]);
@@ -482,10 +570,11 @@ export function AccountDashboard() {
     if (!hasAccountType) {
       const allowedBeforeSelection: NavId[] = [
         "home", "personal", "communication", "account-type",     // Overview & Identity
+        "education-qualifications", "partner-basic", "university-basic",
         "security", "privacy",                                     // Security & Governance
         "notifications", "subscription", "activity",              // System & Resources
       ];
-      if (!allowedBeforeSelection.includes(normalized)) {
+      if (!allowedBeforeSelection.includes(normalized) && !normalized.startsWith("partner-") && !normalized.startsWith("university-")) {
         setActiveNav("account-type");
         setMobileDrawerOpen(false);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -493,13 +582,81 @@ export function AccountDashboard() {
       }
     }
     setActiveNav(normalized);
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", normalized);
+        if (window.location.href !== url.toString()) {
+          window.history.pushState(null, "", url.toString());
+        }
+      } catch {
+        // ignore
+      }
+    }
     setMobileDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isEmployeeRole, isEmployerPortal, hasAccountType, setRole]);
+  }, [isEmployeeRole, isEmployerPortal, hasAccountType]);
 
-  const isHierarchyScreen = activeNav === "industry";
+  const isHierarchyScreen = activeNav === "industry" || activeNav === "category-hierarchy";
+  const [detailsOnly, setDetailsOnly] = useState(false);
 
   const [docCount, setDocCount] = useState<number>(5);
+  const [partnerStatuses, setPartnerStatuses] = useState<Record<string, "completed" | "incomplete">>({});
+  const [partnerCompletionPct, setPartnerCompletionPct] = useState<number | null>(null);
+
+  useEffect(() => {
+    const syncPartnerStatuses = () => {
+      try {
+        const raw = window.localStorage.getItem(PARTNER_DRAFT_KEY);
+        const draft = raw ? hydratePartnerForm(JSON.parse(raw)) : INITIAL_PARTNER_FORM;
+        const map: Record<string, "completed" | "incomplete"> = {};
+        for (const navId of PARTNER_NAV_ORDER) {
+          if (navId === "partner-review") {
+            const comp = computePartnerCompletion(draft);
+            setPartnerCompletionPct(comp.percent);
+            map[navId] = comp.missingSections.length === 0 ? "completed" : "incomplete";
+            continue;
+          }
+          const meta = resolvePartnerStepMeta(navId, draft.model);
+          const hasErr = Object.keys(validatePartnerStep(meta.stepId, draft)).length > 0;
+          if (hasErr) {
+            map[navId] = "incomplete";
+          } else if (navId === "partner-profile") {
+            const hasContent = Boolean(
+              draft.yearsInBusiness.trim() ||
+                draft.employeeCount ||
+                draft.annualTurnover ||
+                draft.educationBusiness ||
+                draft.corporateNetwork ||
+                draft.salesTeam ||
+                draft.technicalTeam
+            );
+            map[navId] = hasContent ? "completed" : "incomplete";
+          } else if (navId === "partner-financial") {
+            const hasContent = Boolean(
+              draft.investmentCapacity ||
+                draft.fundingSource ||
+                draft.commercialModel ||
+                draft.expectedMonthlyRevenue.trim()
+            );
+            map[navId] = hasContent ? "completed" : "incomplete";
+          } else {
+            map[navId] = "completed";
+          }
+        }
+        setPartnerStatuses(map);
+      } catch {
+        // ignore storage failures
+      }
+    };
+    syncPartnerStatuses();
+    window.addEventListener("partner-registration-updated", syncPartnerStatuses);
+    window.addEventListener("storage", syncPartnerStatuses);
+    return () => {
+      window.removeEventListener("partner-registration-updated", syncPartnerStatuses);
+      window.removeEventListener("storage", syncPartnerStatuses);
+    };
+  }, []);
 
   useEffect(() => {
     const syncDocCount = () => {
@@ -522,6 +679,47 @@ export function AccountDashboard() {
     };
   }, []);
 
+  const renderItemBadge = (item: NavGroup["items"][number], isActive: boolean) => {
+    if (item.id.startsWith("partner-") && partnerStatuses[item.id]) {
+      return (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold",
+            isActive
+              ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300"
+              : partnerStatuses[item.id] === "completed"
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          )}
+        >
+          {isActive
+            ? "Active"
+            : partnerStatuses[item.id] === "completed"
+              ? "Done"
+              : item.id === "partner-review" && partnerCompletionPct !== null
+                ? `${partnerCompletionPct}%`
+                : "Pending"}
+        </span>
+      );
+    }
+    const label = item.id === "documents" ? `${docCount} Docs` : item.badge;
+    if (!label) return null;
+    return (
+      <span
+        className={cn(
+          "rounded px-1.5 py-0.5 text-[9px] font-bold",
+          item.badgeType === "verified"
+            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+            : item.badgeType === "pending"
+              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              : "bg-cyan-500/15 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400"
+        )}
+      >
+        {label}
+      </span>
+    );
+  };
+
   return (
     <OrganizationProvider>
       <div className="min-h-screen bg-background text-foreground dark:bg-[#070b14] dark:text-white">
@@ -529,22 +727,33 @@ export function AccountDashboard() {
             Top Header Bar
         ─────────────────────────────────────────────── */}
         <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md dark:border-white/10 dark:bg-[#070b14]/95">
-          <div className="relative mx-auto flex h-14 max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:gap-0 lg:px-0">
-            <span className="pointer-events-none absolute inset-y-0 left-72 hidden border-l border-border dark:border-white/10 lg:block" aria-hidden="true" />
-            {agentRole ? (
+          <div className={cn("relative mx-auto flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-0 lg:px-0", detailsOnly ? "max-w-none" : "max-w-[1440px]")}>
+            {!detailsOnly && (
+              <span className="pointer-events-none absolute inset-y-0 left-72 hidden border-l border-border dark:border-white/10 lg:block" aria-hidden="true" />
+            )}
+            {agentRole && !detailsOnly ? (
               <span className="pointer-events-none absolute inset-y-0 left-72 hidden items-center pl-4 text-xs font-semibold text-muted-foreground dark:text-slate-400 lg:flex">
                 {activeParentLabel}
               </span>
             ) : null}
-            {/* Left: logo + breadcrumb — on lg, fixed to the sidebar width so the
-                title/description below aligns with the main content column. */}
-            <div className="flex shrink-0 items-center gap-3 lg:w-72 lg:px-6">
-              {/* Mobile menu toggle */}
+            {/* Left: logo + breadcrumb — on lg, fixed to the sidebar width when sidebar is visible */}
+            <div className={cn("flex shrink-0 items-center gap-3", detailsOnly ? "lg:px-6" : "lg:w-72 lg:px-6")}>
+              {/* Mobile menu toggle / Desktop sidebar reopen when in Full View */}
               <button
                 type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
-                aria-label="Open sidebar menu"
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+                    setDetailsOnly(false);
+                  } else {
+                    setMobileDrawerOpen(true);
+                  }
+                }}
+                className={cn(
+                  "inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer",
+                  detailsOnly ? "" : "lg:hidden"
+                )}
+                title={detailsOnly ? "Show sidebar menu" : "Open sidebar menu"}
+                aria-label={detailsOnly ? "Show sidebar menu" : "Open sidebar menu"}
               >
                 <Menu className="h-5 w-5" />
               </button>
@@ -581,6 +790,23 @@ export function AccountDashboard() {
             <div className="flex shrink-0 items-center gap-2 lg:pr-6">
               <button
                 type="button"
+                onClick={() => setDetailsOnly((prev) => !prev)}
+                title={detailsOnly ? "Show sidebar & details" : "Show details only (full width)"}
+                aria-label={detailsOnly ? "Show sidebar & details" : "Show details only (full width)"}
+                aria-pressed={detailsOnly}
+                className={cn(
+                  "hidden h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors lg:inline-flex cursor-pointer",
+                  detailsOnly
+                    ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
+                    : "border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/10"
+                )}
+              >
+                <ChevronsLeftRight className="h-4 w-4 shrink-0" />
+                <span>{detailsOnly ? "Show Sidebar" : "Full View"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => handleNavigate("notifications")}
                 className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
                 aria-label="Notifications"
@@ -598,8 +824,9 @@ export function AccountDashboard() {
         {/* ───────────────────────────────────────────────
             Main Workspace: Left Scrollable Sidebar + Screen Area
         ─────────────────────────────────────────────── */}
-        <div className={cn("mx-auto flex", isHierarchyScreen ? "w-full max-w-none" : "max-w-[1440px]")}>
+        <div className={cn("mx-auto flex", detailsOnly || isHierarchyScreen ? "w-full max-w-none" : "max-w-[1440px]")}>
           {/* Desktop Scrollable Sidebar */}
+          {!detailsOnly && (
           <aside className="sticky top-14 hidden h-[calc(100vh-56px)] w-72 shrink-0 flex-col border-r border-border bg-card/60 backdrop-blur-md lg:flex dark:border-white/10 dark:bg-[#070b14]">
             {/* Sidebar Search Bar */}
             <div className="p-3 pb-2">
@@ -633,7 +860,7 @@ export function AccountDashboard() {
                 // Account-type-specific groups (Business & Verification, Career &
                 // Profile, Agent Profile / Sales Agent Profile / Influencer Profile
                 // / Specialist Profile) are HIDDEN until the account type is selected.
-                const alwaysEnabledGroups = ["Overview & Identity", "Security & Governance", "System & Resources"];
+                const alwaysEnabledGroups = ["Overview & Identity", "Partner Registration", "University Registration", "Security & Governance", "System & Resources"];
                 const isAlwaysEnabled = alwaysEnabledGroups.some((g) => group.title.includes(g));
                 const isAccountTypeSpecific = !isAlwaysEnabled;
                 const groupHidden = isAccountTypeSpecific && !hasAccountType;
@@ -672,21 +899,7 @@ export function AccountDashboard() {
                           </span>
 
                           <span className="flex-1 truncate">{item.label}</span>
-
-                          {(item.id === "documents" ? `${docCount} Docs` : item.badge) && (
-                            <span
-                              className={cn(
-                                "rounded px-1.5 py-0.5 text-[9px] font-bold",
-                                item.badgeType === "verified"
-                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                  : item.badgeType === "pending"
-                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                                    : "bg-cyan-500/15 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400",
-                              )}
-                            >
-                              {item.id === "documents" ? `${docCount} Docs` : item.badge}
-                            </span>
-                          )}
+                          {renderItemBadge(item, isActive)}
                         </button>
                       );
                     })}
@@ -696,11 +909,12 @@ export function AccountDashboard() {
               })}
             </nav>
           </aside>
+          )}
 
           {/* ───────────────────────────────────────────────
               Main Dynamic Screen Content
           ─────────────────────────────────────────────── */}
-          <main className={cn("min-w-0 flex-1", agentRole ? "pb-6 pl-2 pr-0 pt-3 lg:-mr-6" : "px-1 py-4")}>
+          <main className={cn("min-w-0 flex-1", detailsOnly ? "px-4 py-4 sm:px-6 lg:px-8" : agentRole ? "pb-6 pl-2 pr-0 pt-3 lg:-mr-6" : "px-1 py-4")}>
             <div className={cn("w-full max-w-none")}>
               {agentRole && ["identity", "experience", "commission", "skills", "education", "consent", "review"].includes(activeNav) ? (
                 <AgentProfileScreen role={agentRole} sectionId={activeNav as AgentSectionId} onNavigate={(sectionId) => handleNavigate(sectionId)} />
@@ -731,13 +945,22 @@ export function AccountDashboard() {
                 <AccountTypeSelectionScreen onNavigate={handleNavigate} />
               )}
 
-              {activeNav === "training-centre-registration" && (
-                <PublicPartnerApply
-                  flow="training-centre"
-                  embedded
-                  onContinue={() => handleNavigate("registrations-licences")}
-                  onExit={() => handleNavigate("account-type")}
+              {activeNav.startsWith("partner-") && (
+                <PartnerRegistrationScreen
+                  activeSection={activeNav as PartnerSectionNavId}
+                  onNavigate={handleNavigate}
                 />
+              )}
+
+              {activeNav.startsWith("university-") && (
+                <UniversityRegistrationScreen
+                  activeSection={activeNav as UniversitySectionNavId}
+                  onNavigate={handleNavigate}
+                />
+              )}
+
+              {(activeNav === "legal-tax" || activeNav === "gstn") && !isEmployeeRole && (
+                <LegalTaxInfoScreen onNavigate={handleNavigate} />
               )}
 
               {activeNav === "recruitment-registration" && (
@@ -859,11 +1082,7 @@ export function AccountDashboard() {
                               <Icon className="h-4 w-4" />
                             </span>
                             <span className="flex-1 truncate">{item.label}</span>
-                            {(item.id === "documents" ? `${docCount} Docs` : item.badge) && (
-                              <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-bold text-cyan-600 dark:bg-white/10 dark:text-cyan-400">
-                                {item.id === "documents" ? `${docCount} Docs` : item.badge}
-                              </span>
-                            )}
+                            {renderItemBadge(item, isActive)}
                           </button>
                         );
                       })}

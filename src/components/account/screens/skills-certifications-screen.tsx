@@ -178,7 +178,7 @@ export function SkillsCertificationsScreen({ onNavigate }: SkillsCertificationsS
               <Sparkles className="h-6 w-6" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-foreground dark:text-white">Skills & Certifications</h3>
+              <h3 className="text-base font-bold text-foreground md:hidden dark:text-white">Skills & Certifications</h3>
               <p className="text-xs text-muted-foreground dark:text-slate-400">
                 {skills.length} skills · {certs.length} certifications · {licenses.length} licenses · {primarySkillsCount} primary
               </p>

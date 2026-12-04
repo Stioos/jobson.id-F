@@ -292,7 +292,7 @@ export function ProjectsPortfolioScreen({ onNavigate }: ProjectsPortfolioScreenP
               <FolderGit2 className="h-6 w-6" />
             </span>
             <div>
-              <h3 className="text-base font-bold text-foreground dark:text-white">Projects, Portfolio & Achievements</h3>
+              <h3 className="text-base font-bold text-foreground md:hidden dark:text-white">Projects, Portfolio & Achievements</h3>
               <p className="text-xs text-muted-foreground dark:text-slate-400">
                 {counts.projects} projects · {counts.portfolio} portfolio items · {counts.awards} awards · {counts.publications} publications · {featuredCount} featured
               </p>
