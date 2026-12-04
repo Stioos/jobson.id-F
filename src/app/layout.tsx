@@ -91,6 +91,9 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://jobsonn.com",
   },
+  icons: {
+    icon: "/logo.svg",
+  },
   category: "Jobs & Career",
 };
 

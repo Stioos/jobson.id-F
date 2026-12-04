@@ -123,6 +123,27 @@ export function getStoredPortalChoice(): string {
   }
 }
 
+export function syncStoredPortalChoice(choiceId: string) {
+  const matched = PORTAL_OPTIONS.find((opt) => opt.id === choiceId);
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SELECTED_PORTAL_KEY, choiceId);
+      window.localStorage.setItem("webuos-agent-role", "organization");
+      portalChoiceListeners.forEach((l) => l());
+    }
+  } catch {
+    // ignore storage failures
+  }
+  if (matched) {
+    saveUserData({
+      accountType: "employer",
+      professionalRole: matched.professionalRole,
+      businessIntent: matched.businessIntent,
+    });
+  }
+  return matched;
+}
+
 export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionScreenProps = {}) {
   const { navigate, setRole, portal: activePortal } = useNav();
   const { user, setUser } = useAuth();
