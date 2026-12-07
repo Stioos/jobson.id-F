@@ -8,7 +8,7 @@ import {
   ShieldCheck, Lock, Bell, Sparkles, Clock,
   Search, HelpCircle, Grid3x3, Check, ChevronDown, ChevronsLeftRight,
   Menu, X, BriefcaseBusiness, IdCard, Scale, GraduationCap, FileCheck2, FolderTree, MapPin,
-  Wallet, Star, School, Users, Target, Send
+  Wallet, Star, School, Users, Target, Send, Award, BookOpen
 } from "lucide-react";
 import { WebuosLogo } from "@/components/brand/webuos-logo";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,12 @@ import {
   getStoredPortalChoice,
   syncStoredPortalChoice,
 } from "./screens/account-type-selection-screen";
-import { PartnerRegistrationScreen, type PartnerSectionNavId } from "./screens/partner-registration-screen";
+import {
+  PartnerRegistrationScreen,
+  RECRUITER_DRAFT_KEY,
+  type PartnerSectionNavId,
+  type RecruiterSectionNavId,
+} from "./screens/partner-registration-screen";
 import { UniversityRegistrationScreen, type UniversitySectionNavId } from "./screens/university-registration-screen";
 import {
   INITIAL_PARTNER_FORM,
@@ -55,7 +60,18 @@ import { AgentProfileScreen, AGENT_SECTION_LABELS, type AgentRole, type AgentSec
 import { OrganizationProvider } from "./organization-context";
 import { useAuthUser } from "@/lib/auth-store";
 import { useNav } from "@/lib/store";
-import { PublicPartnerApply } from "@/portals/public/PublicPartnerApply";
+import { TrainingCentreRegistrationScreen } from "./screens/training-centre-registration-screen";
+import {
+  TRAINING_CENTRE_DRAFT_KEY,
+  TRAINING_CENTRE_UPDATED_EVENT,
+  computeTrainingCentreCompletion,
+  hydrateTrainingCentreForm,
+  type TrainingCentreSectionNavId,
+} from "@/lib/training-centre-registration";
+import {
+  DOCS_UPDATED_EVENT,
+  PORTAL_DOC_VERSIONS_UPDATED_EVENT,
+} from "@/lib/compliance-doc-versions";
 
 // ============================================================
 // Types & Nav Item Configuration
@@ -98,6 +114,8 @@ export type NavId =
   | "recruitment-registration"
   | "training-centre-registration"
   | PartnerSectionNavId
+  | RecruiterSectionNavId
+  | TrainingCentreSectionNavId
   | UniversitySectionNavId
   | "account-type";
 
@@ -140,6 +158,35 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: "Recruiter Registration",
+    items: [
+      { id: "recruiter-basic", label: "Basic Information", title: "Basic Information", description: "Tell us about yourself and your staffing or recruiting organisation.", icon: User, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-profile", label: "Business Profile", title: "Business Profile", description: "Help us understand your recruiting capabilities and client reach.", icon: BriefcaseBusiness, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-financial", label: "Financial Capability", title: "Financial Capability", description: "Indicative figures used to structure your recruiter partnership terms.", icon: Wallet, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-territory", label: "Territory", title: "Territory", description: "Specify hiring markets, cities, and regions you cover.", icon: MapPin, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-experience", label: "Experience", title: "Experience", description: "Select all recruitment and talent placement areas where you have experience.", icon: Star, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-specific", label: "Recruitment Details", title: "Recruitment Partner Details", description: "Configure your hiring domains, sourcing channels, and placement turnaround.", icon: Building2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-industry", label: "Industry Hierarchy", title: "Industry Hierarchy", description: "Primary industry, sub-sector, business category, domains & specializations.", icon: Network, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-documents", label: "Documents & Declarations", title: "Documents & Declarations", description: "Verification checklist, compliance uploads, and final recruiter declaration.", icon: FileCheck2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "recruiter-review", label: "Review & Submit", title: "Review & Submit", description: "Review everything before submitting your recruiter application.", icon: Send, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+    ],
+  },
+  {
+    title: "Authorized Training Centre",
+    items: [
+      { id: "tc-basic", label: "Basic Information", title: "Basic Information", description: "Primary coordinator contact details, designation, and official channels.", icon: User, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-organization", label: "Organization Profile", title: "Organization Profile", description: "Legal entity details, incorporation year, tax IDs, and HQ location.", icon: Building2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-financial", label: "Financial Capability", title: "Financial Capability", description: "Investment capacity, funding source, and working capital readiness.", icon: Wallet, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-experience", label: "Training Experience", title: "Training Experience", description: "Prior training delivery history, student cohorts, and placement outcomes.", icon: Star, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-courses", label: "Courses & Training Programs", title: "Courses & Training Programs", description: "Select JOBSONN programs, learner segments, and lead sources.", icon: BookOpen, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-infrastructure", label: "Centre Infrastructure", title: "Centre Infrastructure", description: "Physical campus address, floor area, classrooms, labs, and amenities.", icon: MapPin, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-trainers", label: "Trainers & Faculty", title: "Trainers & Faculty", description: "Dedicated trainers, lead faculty credentials, lab instructors, and counsellors.", icon: Users, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-affiliations", label: "Affiliations & Accreditation", title: "Affiliations & Accreditation", description: "Skilling bodies, ISO quality certifications, and institutional partnerships.", icon: Award, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-documents", label: "Documents & Declarations", title: "Documents & Declarations", description: "Compliance uploads, verification status, and mandatory declarations.", icon: FileCheck2, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+      { id: "tc-review", label: "Review & Submit", title: "Review & Submit", description: "Review completion across all sections and submit your application.", icon: Send, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
+    ],
+  },
+  {
     title: "University Registration",
     items: [
       { id: "university-basic", label: "Basic Information", title: "Basic Information", description: "Primary coordinator, role, communication preferences and contact details.", icon: User, color: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
@@ -161,7 +208,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "address-master", label: "Address Master", title: "Address Master", description: "Manage registered, billing and shipping addresses for your organization.", icon: MapPin, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
       { id: "industry", label: "Industry hierarchy", title: "Industry Hierarchy", description: "Map your business across industries, sectors, and categories.", icon: Network, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
       { id: "recruitment-registration", label: "Recruiter Portal", title: "Recruitment & Staffing Partner", description: "Recruit and place JOBSONN-trained candidates against live hiring mandates.", icon: BriefcaseBusiness, color: "bg-teal-500/15 text-teal-600 dark:text-teal-400" },
-      { id: "training-centre-registration", label: "Training & Admin Portal", title: "Authorized Training Centre Partner", description: "Operate a mandatory JOBSONN-authorized physical training centre.", icon: GraduationCap, color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400" },
       { id: "registrations-licences", label: "Registrations & Licences", title: "Registrations & Licences", description: "Select applicable government registrations, licences and approvals for your business.", icon: ShieldCheck, color: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
       { id: "documents", label: "Legal docs & Verify", title: "Legal Documents & Verification", description: "Store and verify licenses, certificates, and legal documents.", icon: FolderCheck, color: "bg-amber-500/15 text-amber-600 dark:text-amber-400", badge: "5 Docs", badgeType: "pro" },
     ],
@@ -210,11 +256,11 @@ function normalizeNavId(id: string | null | undefined): NavId | null {
   if (lower === "industry" || lower === "industries" || lower === "industry-hierarchy") {
     return "industry";
   }
-  if (lower === "recruitment-registration" || lower === "recruitment-partner" || lower === "recruitment") {
-    return "recruitment-registration";
+  if (lower === "recruitment-registration" || lower === "recruitment-partner" || lower === "recruitment" || lower === "recruiter-registration") {
+    return "recruiter-basic";
   }
   if (lower === "training-centre-registration" || lower === "training-centre" || lower === "training-partner") {
-    return "training-centre-registration";
+    return "tc-basic";
   }
   if (lower === "partner-registration" || lower === "partner-apply" || lower === "partner" || lower === "training-registration" || lower === "partner-model") {
     return "partner-basic";
@@ -330,6 +376,8 @@ export function AccountDashboard() {
   const isCandidatePortal = portalChoice === "candidate";
   const isEmployerPortal = portalChoice === "employer";
   const isPartnerPortal = portalChoice === "partner";
+  const isRecruiterPortal = portalChoice === "recruiter";
+  const isTrainingCentrePortal = portalChoice === "training-admin";
   const isUniversityPortal = portalChoice === "universal" || portalChoice === "university";
 
   const emailParam = searchParams.get("email");
@@ -392,6 +440,8 @@ export function AccountDashboard() {
   const visibleNavGroups = useMemo(() => {
     const identityGroup = NAV_GROUPS.find((g) => g.title === "Overview & Identity")!;
     const partnerRegGroup = NAV_GROUPS.find((g) => g.title === "Partner Registration")!;
+    const recruiterRegGroup = NAV_GROUPS.find((g) => g.title === "Recruiter Registration")!;
+    const trainingCentreRegGroup = NAV_GROUPS.find((g) => g.title === "Authorized Training Centre")!;
     const universityRegGroup = NAV_GROUPS.find((g) => g.title === "University Registration")!;
     const securityGroup = NAV_GROUPS.find((g) => g.title === "Security & Governance")!;
     const systemGroup = NAV_GROUPS.find((g) => g.title === "System & Resources")!;
@@ -411,6 +461,8 @@ export function AccountDashboard() {
 
     const inAccountTypeView = activeNav === "account-type";
     const inPartnerFlow = activeNav.startsWith("partner-");
+    const inRecruiterFlow = activeNav.startsWith("recruiter-") || activeNav === "recruitment-registration";
+    const inTrainingCentreFlow = activeNav.startsWith("tc-") || activeNav === "training-centre-registration";
     const inUniversityFlow = activeNav.startsWith("university-");
     const inBusinessFlow = [
       "business",
@@ -418,8 +470,6 @@ export function AccountDashboard() {
       "gstn",
       "address-master",
       "industry",
-      "recruitment-registration",
-      "training-centre-registration",
       "registrations-licences",
       "documents",
     ].includes(activeNav);
@@ -432,6 +482,26 @@ export function AccountDashboard() {
     if (inAccountTypeView) {
       return [
         identityGroup,
+        securityGroup,
+        systemGroup,
+      ];
+    }
+
+    // ─── Recruiter Portal: individual 9 Recruiter Registration items in left sidebar ───
+    if (inRecruiterFlow || (isRecruiterPortal && !inBusinessFlow && !inCareerFlow && !inPartnerFlow && !inTrainingCentreFlow && !inUniversityFlow)) {
+      return [
+        identityGroup,
+        recruiterRegGroup,
+        securityGroup,
+        systemGroup,
+      ];
+    }
+
+    // ─── Authorized Training Centre Partner: 10 sections in left sidebar ───
+    if (inTrainingCentreFlow || (isTrainingCentrePortal && !inBusinessFlow && !inCareerFlow && !inPartnerFlow && !inRecruiterFlow && !inUniversityFlow)) {
+      return [
+        identityGroup,
+        trainingCentreRegGroup,
         securityGroup,
         systemGroup,
       ];
@@ -508,7 +578,7 @@ export function AccountDashboard() {
       securityGroup,
       systemGroup,
     ];
-  }, [activeNav, agentRole, isCandidatePortal, isEmployeeRole, isEmployerPortal, isPartnerPortal, isUniversityPortal, resolvedRole]);
+  }, [activeNav, agentRole, isCandidatePortal, isEmployeeRole, isEmployerPortal, isPartnerPortal, isRecruiterPortal, isTrainingCentrePortal, isUniversityPortal, resolvedRole]);
 
   // Flattened nav items for searching & matching
   const allNavItems = useMemo(() => {
@@ -562,17 +632,16 @@ export function AccountDashboard() {
     if (
       isEmployerPortal &&
       (normalized === "recruitment-registration" ||
-        normalized === "training-centre-registration" ||
         normalized === "registrations-licences" ||
         normalized === "documents")
     ) {
       setActiveNav("business");
       return;
     }
-    if (normalized === "recruitment-registration") {
+    if (normalized.startsWith("recruiter-") || normalized === "recruitment-registration") {
       syncStoredPortalChoice("recruiter");
       setRole("recruiter");
-    } else if (normalized === "training-centre-registration") {
+    } else if (normalized.startsWith("tc-") || normalized === "training-centre-registration") {
       syncStoredPortalChoice("training-admin");
       setRole("platform_admin");
     }
@@ -583,11 +652,11 @@ export function AccountDashboard() {
     if (!hasAccountType) {
       const allowedBeforeSelection: NavId[] = [
         "home", "personal", "communication", "account-type",     // Overview & Identity
-        "education-qualifications", "partner-basic", "university-basic",
+        "education-qualifications", "partner-basic", "recruiter-basic", "tc-basic", "university-basic",
         "security", "privacy",                                     // Security & Governance
         "notifications", "subscription", "activity",              // System & Resources
       ];
-      if (!allowedBeforeSelection.includes(normalized) && !normalized.startsWith("partner-") && !normalized.startsWith("university-")) {
+      if (!allowedBeforeSelection.includes(normalized) && !normalized.startsWith("partner-") && !normalized.startsWith("recruiter-") && !normalized.startsWith("tc-") && !normalized.startsWith("university-")) {
         setActiveNav("account-type");
         setMobileDrawerOpen(false);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -616,58 +685,106 @@ export function AccountDashboard() {
   const [docCount, setDocCount] = useState<number>(5);
   const [partnerStatuses, setPartnerStatuses] = useState<Record<string, "completed" | "incomplete">>({});
   const [partnerCompletionPct, setPartnerCompletionPct] = useState<number | null>(null);
+  const [recruiterCompletionPct, setRecruiterCompletionPct] = useState<number | null>(null);
+  const [tcStatuses, setTcStatuses] = useState<Record<string, "completed" | "incomplete">>({});
+  const [tcCompletionPct, setTcCompletionPct] = useState<number | null>(null);
 
   useEffect(() => {
+    const computeMap = (draft: typeof INITIAL_PARTNER_FORM, prefix: "partner" | "recruiter") => {
+      const map: Record<string, "completed" | "incomplete"> = {};
+      let reviewPct = 0;
+      for (const navId of PARTNER_NAV_ORDER) {
+        const key = prefix === "recruiter" ? navId.replace(/^partner-/, "recruiter-") : navId;
+        if (navId === "partner-review") {
+          const comp = computePartnerCompletion(draft);
+          reviewPct = comp.percent;
+          map[key] = comp.missingSections.length === 0 ? "completed" : "incomplete";
+          continue;
+        }
+        const meta = resolvePartnerStepMeta(navId, draft.model);
+        const hasErr = Object.keys(validatePartnerStep(meta.stepId, draft)).length > 0;
+        if (hasErr) {
+          map[key] = "incomplete";
+        } else if (navId === "partner-profile") {
+          const hasContent = Boolean(
+            draft.yearsInBusiness.trim() ||
+              draft.employeeCount ||
+              draft.annualTurnover ||
+              draft.educationBusiness ||
+              draft.corporateNetwork ||
+              draft.salesTeam ||
+              draft.technicalTeam
+          );
+          map[key] = hasContent ? "completed" : "incomplete";
+        } else if (navId === "partner-financial") {
+          const hasContent = Boolean(
+            draft.investmentCapacity ||
+              draft.fundingSource ||
+              draft.commercialModel ||
+              draft.expectedMonthlyRevenue.trim()
+          );
+          map[key] = hasContent ? "completed" : "incomplete";
+        } else {
+          map[key] = "completed";
+        }
+      }
+      return { map, reviewPct };
+    };
+
     const syncPartnerStatuses = () => {
       try {
-        const raw = window.localStorage.getItem(PARTNER_DRAFT_KEY);
-        const draft = raw ? hydratePartnerForm(JSON.parse(raw)) : INITIAL_PARTNER_FORM;
-        const map: Record<string, "completed" | "incomplete"> = {};
-        for (const navId of PARTNER_NAV_ORDER) {
-          if (navId === "partner-review") {
-            const comp = computePartnerCompletion(draft);
-            setPartnerCompletionPct(comp.percent);
-            map[navId] = comp.missingSections.length === 0 ? "completed" : "incomplete";
-            continue;
-          }
-          const meta = resolvePartnerStepMeta(navId, draft.model);
-          const hasErr = Object.keys(validatePartnerStep(meta.stepId, draft)).length > 0;
-          if (hasErr) {
-            map[navId] = "incomplete";
-          } else if (navId === "partner-profile") {
-            const hasContent = Boolean(
-              draft.yearsInBusiness.trim() ||
-                draft.employeeCount ||
-                draft.annualTurnover ||
-                draft.educationBusiness ||
-                draft.corporateNetwork ||
-                draft.salesTeam ||
-                draft.technicalTeam
-            );
-            map[navId] = hasContent ? "completed" : "incomplete";
-          } else if (navId === "partner-financial") {
-            const hasContent = Boolean(
-              draft.investmentCapacity ||
-                draft.fundingSource ||
-                draft.commercialModel ||
-                draft.expectedMonthlyRevenue.trim()
-            );
-            map[navId] = hasContent ? "completed" : "incomplete";
-          } else {
-            map[navId] = "completed";
-          }
-        }
-        setPartnerStatuses(map);
+        const partnerRaw = window.localStorage.getItem(PARTNER_DRAFT_KEY);
+        const partnerDraft = partnerRaw ? hydratePartnerForm(JSON.parse(partnerRaw)) : INITIAL_PARTNER_FORM;
+        const pRes = computeMap(partnerDraft, "partner");
+
+        const recruiterRaw = window.localStorage.getItem(RECRUITER_DRAFT_KEY);
+        const recruiterDraft = recruiterRaw
+          ? { ...hydratePartnerForm(JSON.parse(recruiterRaw)), model: "RECRUITMENT" as const }
+          : { ...INITIAL_PARTNER_FORM, model: "RECRUITMENT" as const };
+        const rRes = computeMap(recruiterDraft, "recruiter");
+
+        setPartnerCompletionPct(pRes.reviewPct);
+        setRecruiterCompletionPct(rRes.reviewPct);
+        setPartnerStatuses({ ...pRes.map, ...rRes.map });
       } catch {
         // ignore storage failures
       }
     };
     syncPartnerStatuses();
     window.addEventListener("partner-registration-updated", syncPartnerStatuses);
+    window.addEventListener("recruiter-registration-updated", syncPartnerStatuses);
     window.addEventListener("storage", syncPartnerStatuses);
     return () => {
       window.removeEventListener("partner-registration-updated", syncPartnerStatuses);
+      window.removeEventListener("recruiter-registration-updated", syncPartnerStatuses);
       window.removeEventListener("storage", syncPartnerStatuses);
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncTrainingCentreStatuses = () => {
+      try {
+        const raw = window.localStorage.getItem(TRAINING_CENTRE_DRAFT_KEY);
+        const draft = hydrateTrainingCentreForm(
+          raw ? (JSON.parse(raw) as Record<string, unknown>) : null
+        );
+        const comp = computeTrainingCentreCompletion(draft);
+        setTcStatuses(comp.statusMap);
+        setTcCompletionPct(comp.percent);
+      } catch {
+        // ignore storage failures
+      }
+    };
+    syncTrainingCentreStatuses();
+    window.addEventListener(TRAINING_CENTRE_UPDATED_EVENT, syncTrainingCentreStatuses);
+    window.addEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncTrainingCentreStatuses);
+    window.addEventListener(DOCS_UPDATED_EVENT, syncTrainingCentreStatuses);
+    window.addEventListener("storage", syncTrainingCentreStatuses);
+    return () => {
+      window.removeEventListener(TRAINING_CENTRE_UPDATED_EVENT, syncTrainingCentreStatuses);
+      window.removeEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncTrainingCentreStatuses);
+      window.removeEventListener(DOCS_UPDATED_EVENT, syncTrainingCentreStatuses);
+      window.removeEventListener("storage", syncTrainingCentreStatuses);
     };
   }, []);
 
@@ -693,7 +810,30 @@ export function AccountDashboard() {
   }, []);
 
   const renderItemBadge = (item: NavGroup["items"][number], isActive: boolean) => {
-    if (item.id.startsWith("partner-") && partnerStatuses[item.id]) {
+    if (item.id.startsWith("tc-") && tcStatuses[item.id]) {
+      return (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold",
+            isActive
+              ? "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300"
+              : tcStatuses[item.id] === "completed"
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          )}
+        >
+          {isActive
+            ? "Active"
+            : tcStatuses[item.id] === "completed"
+              ? "Done"
+              : item.id === "tc-review" && tcCompletionPct !== null
+                ? `${tcCompletionPct}%`
+                : "Pending"}
+        </span>
+      );
+    }
+    if ((item.id.startsWith("partner-") || item.id.startsWith("recruiter-")) && partnerStatuses[item.id]) {
+      const reviewPct = item.id === "recruiter-review" ? recruiterCompletionPct : partnerCompletionPct;
       return (
         <span
           className={cn(
@@ -709,8 +849,8 @@ export function AccountDashboard() {
             ? "Active"
             : partnerStatuses[item.id] === "completed"
               ? "Done"
-              : item.id === "partner-review" && partnerCompletionPct !== null
-                ? `${partnerCompletionPct}%`
+              : (item.id === "partner-review" || item.id === "recruiter-review") && reviewPct !== null
+                ? `${reviewPct}%`
                 : "Pending"}
         </span>
       );
@@ -873,7 +1013,7 @@ export function AccountDashboard() {
                 // Account-type-specific groups (Business & Verification, Career &
                 // Profile, Agent Profile / Sales Agent Profile / Influencer Profile
                 // / Specialist Profile) are HIDDEN until the account type is selected.
-                const alwaysEnabledGroups = ["Overview & Identity", "Partner Registration", "University Registration", "Security & Governance", "System & Resources"];
+                const alwaysEnabledGroups = ["Overview & Identity", "Partner Registration", "Authorized Training Centre", "University Registration", "Security & Governance", "System & Resources"];
                 const isAlwaysEnabled = alwaysEnabledGroups.some((g) => group.title.includes(g));
                 const isAccountTypeSpecific = !isAlwaysEnabled;
                 const groupHidden = isAccountTypeSpecific && !hasAccountType;
@@ -883,9 +1023,16 @@ export function AccountDashboard() {
 
                 return (
                 <div key={group.title} className="space-y-1">
-                  <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground dark:text-slate-500">
-                    {group.title}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 px-2">
+                    <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground dark:text-slate-500">
+                      {group.title}
+                    </p>
+                    {group.title === "Authorized Training Centre" && tcCompletionPct !== null && (
+                      <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                        {tcCompletionPct}%
+                      </span>
+                    )}
+                  </div>
                   <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const Icon = item.icon;
@@ -960,7 +1107,23 @@ export function AccountDashboard() {
 
               {activeNav.startsWith("partner-") && (
                 <PartnerRegistrationScreen
+                  key="partner-flow"
                   activeSection={activeNav as PartnerSectionNavId}
+                  onNavigate={handleNavigate}
+                />
+              )}
+
+              {(activeNav.startsWith("recruiter-") || activeNav === "recruitment-registration") && (
+                <PartnerRegistrationScreen
+                  key="recruiter-flow"
+                  activeSection={
+                    activeNav.startsWith("recruiter-")
+                      ? (activeNav as RecruiterSectionNavId)
+                      : "recruiter-basic"
+                  }
+                  navPrefix="recruiter"
+                  forcedModel="RECRUITMENT"
+                  draftStorageKey={RECRUITER_DRAFT_KEY}
                   onNavigate={handleNavigate}
                 />
               )}
@@ -976,19 +1139,14 @@ export function AccountDashboard() {
                 <LegalTaxInfoScreen onNavigate={handleNavigate} />
               )}
 
-              {activeNav === "recruitment-registration" && (
-                <PublicPartnerApply
-                  flow="recruitment"
-                  embedded
-                  onContinue={() => handleNavigate("registrations-licences")}
-                  onExit={() => handleNavigate("account-type")}
-                />
-              )}
-
-              {activeNav === "training-centre-registration" && (
-                <PublicPartnerApply
-                  flow="training-centre"
-                  embedded
+              {(activeNav.startsWith("tc-") || activeNav === "training-centre-registration") && (
+                <TrainingCentreRegistrationScreen
+                  activeSection={
+                    activeNav.startsWith("tc-")
+                      ? (activeNav as TrainingCentreSectionNavId)
+                      : "tc-basic"
+                  }
+                  onNavigate={handleNavigate}
                   onContinue={() => handleNavigate("registrations-licences")}
                   onExit={() => handleNavigate("account-type")}
                 />
@@ -1072,9 +1230,16 @@ export function AccountDashboard() {
               <nav className="flex-1 space-y-4 overflow-y-auto py-4">
                 {visibleNavGroups.map((group) => (
                   <div key={group.title} className="space-y-1">
-                    <p className="px-2 text-[10px] font-bold uppercase text-muted-foreground dark:text-slate-500">
-                      {group.title}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 px-2">
+                      <p className="truncate text-[10px] font-bold uppercase text-muted-foreground dark:text-slate-500">
+                        {group.title}
+                      </p>
+                      {group.title === "Authorized Training Centre" && tcCompletionPct !== null && (
+                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                          {tcCompletionPct}%
+                        </span>
+                      )}
+                    </div>
                     <div className="space-y-0.5">
                       {group.items.map((item) => {
                         const Icon = item.icon;

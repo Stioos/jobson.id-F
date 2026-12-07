@@ -554,15 +554,10 @@ export function PartnerModelFields({
   return (
     <div className="space-y-4 rounded-xl border border-cyan-500/30 bg-cyan-500/[0.04] p-4 dark:bg-cyan-950/15">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/20 pb-2.5">
-        <div>
-          <p className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground dark:text-white">
-            <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-            {modelMeta?.label} — Required Setup
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            Synced automatically with Centre / Model Details &amp; Documents.
-          </p>
-        </div>
+        <p className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground dark:text-white">
+          <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+          {modelMeta?.label} — Required Setup
+        </p>
         {onOpenFullSection && (
           <button
             type="button"

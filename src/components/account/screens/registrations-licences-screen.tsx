@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Landmark, Check, X, Info, Building2, FileText, Globe, Users,
   Factory, ShieldCheck, Award, Banknote, Cpu, Truck, GraduationCap, Briefcase,
@@ -11,6 +11,15 @@ import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useOrganization } from "../organization-context";
 import { GOV_REG_CATEGORIES } from "@/data/gov-registrations";
+import {
+  DOCS_UPDATED_EVENT,
+  PORTAL_DOC_VERSIONS_UPDATED_EVENT,
+  findLinkedDocForRegistration,
+  getPortalDocSlots,
+  getStoredComplianceDocuments,
+  type ComplianceDocItem,
+  type PortalDocSlotsMap,
+} from "@/lib/compliance-doc-versions";
 
 // Icon mapping for each category
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
@@ -80,6 +89,24 @@ interface RegistrationsLicencesScreenProps {
 export function RegistrationsLicencesScreen({ onNavigate }: RegistrationsLicencesScreenProps = {}) {
   const { data, updateData, saveData, isSaving } = useOrganization();
   const [activeCategoryId, setActiveCategoryId] = useState<string>(GOV_REG_CATEGORIES[0].id);
+  const [complianceDocs, setComplianceDocs] = useState<ComplianceDocItem[]>([]);
+  const [portalSlots, setPortalSlots] = useState<PortalDocSlotsMap>({});
+
+  useEffect(() => {
+    const syncDocs = () => {
+      setComplianceDocs(getStoredComplianceDocuments());
+      setPortalSlots(getPortalDocSlots());
+    };
+    syncDocs();
+    window.addEventListener(DOCS_UPDATED_EVENT, syncDocs);
+    window.addEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncDocs);
+    window.addEventListener("storage", syncDocs);
+    return () => {
+      window.removeEventListener(DOCS_UPDATED_EVENT, syncDocs);
+      window.removeEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncDocs);
+      window.removeEventListener("storage", syncDocs);
+    };
+  }, []);
 
   const selectedRegs = data.govRegistrations;
 
@@ -310,6 +337,7 @@ export function RegistrationsLicencesScreen({ onNavigate }: RegistrationsLicence
                     {activeRegistrations.map((reg) => {
                       const isSelected = selectedRegs.some((r) => r.type === reg);
                       const badge = getBadgeType(reg);
+                      const linkedDoc = findLinkedDocForRegistration(reg, complianceDocs, portalSlots);
                       return (
                         <label
                           key={reg}
@@ -334,6 +362,14 @@ export function RegistrationsLicencesScreen({ onNavigate }: RegistrationsLicence
                           >
                             {reg}
                           </span>
+                          {linkedDoc && (
+                            <span
+                              title={`Synced document: ${linkedDoc.fileName} (v${linkedDoc.version})`}
+                              className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[8px] font-bold text-cyan-600 dark:text-cyan-300"
+                            >
+                              v{linkedDoc.version}
+                            </span>
+                          )}
                           <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[8px] font-bold", BADGE_STYLES[badge])}>
                             {BADGE_SHORT[badge]}
                           </span>
