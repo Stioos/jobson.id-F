@@ -194,7 +194,11 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
           ? "partner-basic"
           : option.id === "universal"
             ? "university-basic"
-            : "business";
+            : option.id === "recruiter"
+              ? "recruitment-registration"
+              : option.id === "training-admin"
+                ? "training-centre-registration"
+                : "business";
 
     const toastLabel =
       option.id === "candidate"
@@ -203,7 +207,11 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
           ? "Partner Registration"
           : option.id === "universal"
             ? "University Registration"
-            : "Business Profile";
+            : option.id === "recruiter"
+              ? "Recruitment & Staffing Partner"
+              : option.id === "training-admin"
+                ? "Authorized Training Centre Partner"
+                : "Business Profile";
 
     toast.success(`${option.title} selected — opening ${toastLabel}…`);
 

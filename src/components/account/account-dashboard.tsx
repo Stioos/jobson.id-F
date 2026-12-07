@@ -95,6 +95,8 @@ export type NavId =
   | "resume-documents"
   | "address-master"
   | "registrations-licences"
+  | "recruitment-registration"
+  | "training-centre-registration"
   | PartnerSectionNavId
   | UniversitySectionNavId
   | "account-type";
@@ -400,7 +402,8 @@ export function AccountDashboard() {
       ...businessGroup,
       items: businessGroup.items.filter(
         (item) =>
-          item.id !== "category-hierarchy" &&
+          item.id !== "recruitment-registration" &&
+          item.id !== "training-centre-registration" &&
           item.id !== "registrations-licences" &&
           item.id !== "documents"
       ),
@@ -409,7 +412,17 @@ export function AccountDashboard() {
     const inAccountTypeView = activeNav === "account-type";
     const inPartnerFlow = activeNav.startsWith("partner-");
     const inUniversityFlow = activeNav.startsWith("university-");
-    const inBusinessFlow = ["business", "legal-tax", "gstn", "address-master", "company-info", "company", "industry"].includes(activeNav);
+    const inBusinessFlow = [
+      "business",
+      "legal-tax",
+      "gstn",
+      "address-master",
+      "industry",
+      "recruitment-registration",
+      "training-centre-registration",
+      "registrations-licences",
+      "documents",
+    ].includes(activeNav);
     const inCareerFlow = [
       "education-qualifications", "skills-certifications", "work-experience",
       "career-preferences", "projects-portfolio", "resume-documents",
@@ -595,9 +608,9 @@ export function AccountDashboard() {
     }
     setMobileDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isEmployeeRole, isEmployerPortal, hasAccountType]);
+  }, [isEmployeeRole, isEmployerPortal, hasAccountType, setRole]);
 
-  const isHierarchyScreen = activeNav === "industry" || activeNav === "category-hierarchy";
+  const isHierarchyScreen = activeNav === "industry";
   const [detailsOnly, setDetailsOnly] = useState(false);
 
   const [docCount, setDocCount] = useState<number>(5);
@@ -972,8 +985,13 @@ export function AccountDashboard() {
                 />
               )}
 
-              {(activeNav === "legal-tax" || activeNav === "gstn") && !isEmployeeRole && (
-                <LegalTaxInfoScreen onNavigate={handleNavigate} />
+              {activeNav === "training-centre-registration" && (
+                <PublicPartnerApply
+                  flow="training-centre"
+                  embedded
+                  onContinue={() => handleNavigate("registrations-licences")}
+                  onExit={() => handleNavigate("account-type")}
+                />
               )}
 
               {activeNav === "industry" && <IndustryHierarchyScreen onNavigate={handleNavigate} />}
