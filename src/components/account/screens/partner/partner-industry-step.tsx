@@ -57,13 +57,10 @@ export function PartnerIndustryStep({
     <div className="space-y-6">
       {/* Compact Partnership Track guidance bar (uses active track from Basic Information; no duplicate selector) */}
       <div className="flex flex-col gap-3 rounded-xl border border-cyan-500/30 bg-cyan-500/[0.04] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:bg-cyan-950/15">
-        <div className="space-y-0.5">
           <p className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground dark:text-white">
             <Sparkles className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
             Track Suggestion: {modelLabel}
           </p>
-          <p className="text-xs text-muted-foreground">{trackRec.summary}</p>
-        </div>
         <button
           type="button"
           onClick={onApplyTrackRecommendations}
@@ -76,10 +73,7 @@ export function PartnerIndustryStep({
       {/* Card 1: Mandatory Industry Classification */}
       <div className="space-y-5 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3 dark:border-white/10">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground dark:text-white">Core Industry Classification</h3>
-            <p className="text-xs text-muted-foreground">Select your primary industry, dependent sub-sector, business category, domain and specializations.</p>
-          </div>
+          <h3 className="text-sm font-semibold text-foreground dark:text-white">Core Industry Classification</h3>
           <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
             Required
           </span>
@@ -229,10 +223,7 @@ export function PartnerIndustryStep({
       {/* Card 2: Optional Stack & Target Customer Segments */}
       <div className="space-y-5 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3 dark:border-white/10">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground dark:text-white">Technology Stack &amp; Target Market</h3>
-            <p className="text-xs text-muted-foreground">Help us match relevant partner opportunities, enterprise leads and talent pools.</p>
-          </div>
+          <h3 className="text-sm font-semibold text-foreground dark:text-white">Technology Stack &amp; Target Market</h3>
           <span className="shrink-0 rounded-full border border-border bg-background/70 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground dark:border-white/10">
             Optional
           </span>

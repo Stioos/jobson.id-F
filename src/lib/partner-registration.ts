@@ -55,6 +55,20 @@ export interface UploadedPartnerDoc {
   rejectionReason?: string;
 }
 
+export type ExperienceLevel = "Beginner" | "Intermediate" | "Advanced" | "Expert";
+
+export interface DomainExperienceEntry {
+  years: string;
+  level: ExperienceLevel | "";
+}
+
+export interface ExperienceCategoryGroup {
+  id: string;
+  label: string;
+  description: string;
+  categories: readonly string[];
+}
+
 export interface PartnerFormState {
   model: PartnerRegModel;
   applicantName: string;
@@ -118,6 +132,9 @@ export interface PartnerFormState {
   additionalTargetCities: string[];
   languagesSupported: string[];
   experienceAreas: string[];
+  customExperienceArea: string;
+  domainExperienceDetails: Record<string, DomainExperienceEntry>;
+  overallExperienceLevel: ExperienceLevel | "";
   isNewEntrant: boolean;
   domainExperienceYears: string;
   candidatesImpactedBand: string;
@@ -247,6 +264,9 @@ export const INITIAL_PARTNER_FORM: PartnerFormState = {
   additionalTargetCities: [],
   languagesSupported: [],
   experienceAreas: [],
+  customExperienceArea: "",
+  domainExperienceDetails: {},
+  overallExperienceLevel: "",
   isNewEntrant: false,
   domainExperienceYears: "",
   candidatesImpactedBand: "",
@@ -529,21 +549,110 @@ export const LANGUAGE_OPTIONS = [
   "Odia",
 ];
 
-export const EXPERIENCE_AREAS = [
-  "Education",
-  "Training",
-  "IT",
-  "Technology",
-  "Recruitment",
-  "Staffing & RPO",
-  "Sales",
-  "Marketing",
-  "EdTech & LMS Delivery",
-  "Enterprise B2B Sales",
-  "Government / NSDC / CSR Skilling",
-  "Cloud & Cybersecurity",
-  "AI & Automation",
+export const OTHER_EXPERIENCE_CATEGORY = "Other" as const;
+
+export const EXPERIENCE_LEVEL_OPTIONS: readonly {
+  value: ExperienceLevel;
+  label: string;
+  description: string;
+}[] = [
+  { value: "Beginner", label: "Beginner", description: "0–1 yrs · Foundational" },
+  { value: "Intermediate", label: "Intermediate", description: "1–3 yrs · Independent" },
+  { value: "Advanced", label: "Advanced", description: "3–7 yrs · Senior track record" },
+  { value: "Expert", label: "Expert", description: "7+ yrs · Practice leader" },
 ];
+
+/**
+ * Scalable registry of experience category groups.
+ * Add new industries or service verticals here and `EXPERIENCE_AREAS` updates automatically.
+ */
+export const EXPERIENCE_CATEGORY_GROUPS: readonly ExperienceCategoryGroup[] = [
+  {
+    id: "recruitment-workforce",
+    label: "Recruitment & Workforce Management",
+    description: "Talent acquisition, staffing models, campus pipelines, and global hiring",
+    categories: [
+      "Recruitment",
+      "Staffing & RPO",
+      "Executive Search",
+      "International Recruitment",
+      "Campus Recruitment",
+      "Gig Workforce",
+      "Contract & Temp Staffing",
+      "Volume & Bulk Hiring",
+      "Workforce Management",
+    ],
+  },
+  {
+    id: "emerging-tech",
+    label: "Technology & Emerging Tech",
+    description: "Software, cloud, AI, data science, deep tech, and digital modernization",
+    categories: [
+      "IT",
+      "Technology",
+      "Cloud & Cybersecurity",
+      "AI & Automation",
+      "Data Science",
+      "Robotics & IoT",
+      "Semiconductor",
+      "Digital Transformation",
+      "SaaS & Enterprise Software",
+    ],
+  },
+  {
+    id: "industry-verticals",
+    label: "Industry-Specific Sectors",
+    description: "Specialized recruitment and delivery across regulated and high-growth verticals",
+    categories: [
+      "Healthcare",
+      "FinTech",
+      "Manufacturing",
+      "Logistics",
+      "BFSI & Insurance",
+      "Pharma & Life Sciences",
+      "Retail & E-Commerce",
+      "Automotive & EV",
+      "Telecom & 5G",
+      "Energy & CleanTech",
+      "GCC & Global Capability Centres",
+    ],
+  },
+  {
+    id: "consulting-services",
+    label: "Business Consulting & Professional Services",
+    description: "Advisory, outsourcing, commercial growth, and venture ecosystems",
+    categories: [
+      "Business Consulting",
+      "HR Consulting",
+      "BPO & KPO",
+      "Startup & Venture Building",
+      "Sales",
+      "Marketing",
+      "Enterprise B2B Sales",
+      "Finance & Accounting Services",
+      "Legal & Compliance Advisory",
+    ],
+  },
+  {
+    id: "education-skilling",
+    label: "Education & Skilling",
+    description: "Academic delivery, vocational training, EdTech, and government skilling",
+    categories: [
+      "Education",
+      "Training",
+      "EdTech & LMS Delivery",
+      "Government / NSDC / CSR Skilling",
+      "Corporate L&D",
+    ],
+  },
+];
+
+export const EXPERIENCE_AREAS: string[] = Array.from(
+  new Set([
+    ...EXPERIENCE_CATEGORY_GROUPS.flatMap((group) => group.categories),
+    OTHER_EXPERIENCE_CATEGORY,
+  ])
+);
 
 export const DOMAIN_EXPERIENCE_YEARS_OPTIONS = [
   "Less than 1 year",
@@ -779,6 +888,30 @@ function safeStringArray(val: unknown): string[] {
   return Array.isArray(val) ? val.filter((x): x is string => typeof x === "string") : [];
 }
 
+const VALID_EXPERIENCE_LEVELS = new Set<string>(["Beginner", "Intermediate", "Advanced", "Expert"]);
+
+function sanitizeExperienceLevel(val: unknown): ExperienceLevel | "" {
+  return typeof val === "string" && VALID_EXPERIENCE_LEVELS.has(val) ? (val as ExperienceLevel) : "";
+}
+
+function sanitizeDomainExperienceDetails(raw: unknown): Record<string, DomainExperienceEntry> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, DomainExperienceEntry> = {};
+  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const obj = entry as Record<string, unknown>;
+    const years =
+      typeof obj.years === "string"
+        ? obj.years
+        : typeof obj.years === "number" && Number.isFinite(obj.years)
+          ? String(obj.years)
+          : "";
+    const level = sanitizeExperienceLevel(obj.level);
+    result[key] = { years, level };
+  }
+  return result;
+}
+
 /** Hydrate legacy or partial localStorage Partner drafts safely without dropping any existing user data. */
 export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null): PartnerFormState {
   if (!raw || typeof raw !== "object") return INITIAL_PARTNER_FORM;
@@ -790,6 +923,9 @@ export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null): Part
     additionalTargetCities: safeStringArray(raw.additionalTargetCities),
     languagesSupported: safeStringArray(raw.languagesSupported),
     experienceAreas: safeStringArray(raw.experienceAreas),
+    customExperienceArea: typeof raw.customExperienceArea === "string" ? raw.customExperienceArea : "",
+    domainExperienceDetails: sanitizeDomainExperienceDetails(raw.domainExperienceDetails),
+    overallExperienceLevel: sanitizeExperienceLevel(raw.overallExperienceLevel),
     centreAmenities: safeStringArray(raw.centreAmenities),
     centreBatchModes: safeStringArray(raw.centreBatchModes),
     techCloudInfra: safeStringArray(raw.techCloudInfra),
@@ -909,6 +1045,18 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
   } else if (stepId === "experience") {
     if (!f.isNewEntrant && f.experienceAreas.length === 0) {
       e.experienceAreas = "Select at least one area of experience, or check 'New Entrant' below.";
+    }
+    if (f.experienceAreas.includes(OTHER_EXPERIENCE_CATEGORY) && !f.customExperienceArea.trim()) {
+      e.customExperienceArea = "Please specify your other experience category.";
+    }
+    for (const area of f.experienceAreas) {
+      const yrs = f.domainExperienceDetails?.[area]?.years?.trim() ?? "";
+      if (yrs) {
+        const parsed = Number(yrs);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 60) {
+          e[`domainYears-${area}`] = `Enter valid years of experience (0–60) for ${area}.`;
+        }
+      }
     }
     if ((f.previousFranchiseChoice === "YES" || f.operatedFranchiseBefore) && !f.previousBrandReference.trim()) {
       e.previousBrandReference = "Please provide previous franchise / centre brand details.";

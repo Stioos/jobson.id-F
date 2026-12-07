@@ -18,202 +18,98 @@ import {
   Award,
   Hash,
   Sparkles,
+  History,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  DEFAULT_COMPLIANCE_DOCS,
+  DOCS_UPDATED_EVENT,
+  PORTAL_DOC_VERSIONS_UPDATED_EVENT,
+  deleteComplianceFileFromDB,
+  formatComplianceFileSize,
+  formatVersionTimestamp,
+  getComplianceFileFromDB,
+  getStoredComplianceDocuments,
+  inferComplianceDocType,
+  inferSlotKeyFromComplianceDoc,
+  saveComplianceFileToDB,
+  saveStoredComplianceDocuments,
+  updateComplianceDocVersion,
+  uploadPortalDocumentVersion,
+  type ComplianceDocItem,
+} from "@/lib/compliance-doc-versions";
 
-interface DocItem {
-  id: string;
-  name: string;
-  type: string;
-  size: string;
-  uploadDate: string;
-  status: "verified" | "review" | "missing";
-  expiry?: string;
-  fileData?: string;
-  fileUrl?: string;
-  certNumber?: string;
-  isNew?: boolean;
-}
-
-const DEFAULT_DOCUMENTS: DocItem[] = [
-  {
-    id: "doc-1",
-    name: "MSME_Udyam_Registration_Certificate.pdf",
-    type: "MSME / UDYAM",
-    size: "1.4 MB",
-    uploadDate: "12-Jan-2025",
-    status: "verified",
-    expiry: "Lifetime",
-    certNumber: "UDYAM-DL-01-0084920",
-  },
-  {
-    id: "doc-2",
-    name: "IEC_Import_Export_Code_Licence.pdf",
-    type: "IEC License",
-    size: "820 KB",
-    uploadDate: "15-Jan-2025",
-    status: "verified",
-    expiry: "Lifetime",
-    certNumber: "0524918230",
-  },
-  {
-    id: "doc-3",
-    name: "GST_Registration_Certificate_Reg06.pdf",
-    type: "GST Certificate",
-    size: "2.1 MB",
-    uploadDate: "18-Jan-2025",
-    status: "verified",
-    expiry: "Active",
-    certNumber: "07AABCW1924L1Z5",
-  },
-  {
-    id: "doc-4",
-    name: "Company_PAN_Card_JOBSONN.pdf",
-    type: "PAN Card",
-    size: "650 KB",
-    uploadDate: "20-Jan-2025",
-    status: "verified",
-    expiry: "Valid",
-    certNumber: "AABCW1924L",
-  },
-  {
-    id: "doc-5",
-    name: "ISO_9001_2015_Quality_Audit.pdf",
-    type: "ISO Certification",
-    size: "3.5 MB",
-    uploadDate: "Yesterday",
-    status: "review",
-    expiry: "Under Review",
-    certNumber: "ISO-9001-QMS-8841",
-  },
-];
-
-const STORAGE_KEY = "webuos_compliance_documents";
-const DB_NAME = "webuos_compliance_db";
-const STORE_NAME = "documents_data";
-
-// ─────────────────────────────────────────────────────────────
-// Browser IndexedDB Engine for storing full file binaries
-// (No 5MB quota limitation - persists full PDFs & images)
-// ─────────────────────────────────────────────────────────────
-function getDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === "undefined" || !window.indexedDB) {
-      return reject(new Error("IndexedDB not available"));
-    }
-    const request = window.indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function saveFileToIndexedDB(id: string, fileData: string) {
-  try {
-    const db = await getDB();
-    return new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.put({ id, fileData });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
-    console.warn("IndexedDB save error:", err);
-  }
-}
-
-async function getFileFromIndexedDB(id: string): Promise<string | null> {
-  try {
-    const db = await getDB();
-    return new Promise<string | null>((resolve) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(id);
-      req.onsuccess = () => resolve(req.result ? req.result.fileData : null);
-      req.onerror = () => resolve(null);
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function deleteFileFromIndexedDB(id: string) {
-  try {
-    const db = await getDB();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(id);
-  } catch {}
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function inferDocType(fileName: string): string {
-  const lower = fileName.toLowerCase();
-  if (lower.includes("gst")) return "GST Certificate";
-  if (lower.includes("pan")) return "PAN Card";
-  if (lower.includes("msme") || lower.includes("udyam")) return "MSME / UDYAM";
-  if (lower.includes("iec") || lower.includes("export") || lower.includes("import")) return "IEC License";
-  if (lower.includes("iso")) return "ISO Certification";
-  if (lower.includes("tax")) return "Tax Document";
-  if (lower.includes("license") || lower.includes("licence")) return "Business License";
-  if (lower.endsWith(".pdf")) return "PDF Document";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")) return "Image Document";
-  if (lower.endsWith(".doc") || lower.endsWith(".docx")) return "Word Document";
-  return "Compliance Document";
-}
+type DocItem = ComplianceDocItem;
 
 export function LegalDocumentsScreen() {
-  const [documents, setDocuments] = useState<DocItem[]>(DEFAULT_DOCUMENTS);
+  const [documents, setDocuments] = useState<DocItem[]>(DEFAULT_COMPLIANCE_DOCS);
   const [isDragging, setIsDragging] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<DocItem | null>(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [versionTargetDocId, setVersionTargetDocId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const versionInputRef = useRef<HTMLInputElement>(null);
   const recordsSectionRef = useRef<HTMLElement>(null);
 
-  // Load persisted documents from localStorage on mount
+  // Load persisted documents & listen for cross-portal version updates
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setDocuments(parsed);
-          return;
-        }
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_DOCUMENTS));
-    } catch (e) {
-      console.error("Failed to load documents from localStorage:", e);
-    }
+    const refreshDocs = () => {
+      setDocuments(getStoredComplianceDocuments());
+    };
+    refreshDocs();
+    window.addEventListener(DOCS_UPDATED_EVENT, refreshDocs);
+    window.addEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, refreshDocs);
+    window.addEventListener("storage", refreshDocs);
+    return () => {
+      window.removeEventListener(DOCS_UPDATED_EVENT, refreshDocs);
+      window.removeEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, refreshDocs);
+      window.removeEventListener("storage", refreshDocs);
+    };
   }, []);
 
   const saveDocumentsToStorage = (updatedDocs: DocItem[]) => {
-    try {
-      // Store clean metadata in localStorage
-      const metadataOnly = updatedDocs.map((d) => ({
-        id: d.id,
-        name: d.name,
-        type: d.type,
-        size: d.size,
-        uploadDate: d.uploadDate,
-        status: d.status,
-        expiry: d.expiry,
-        certNumber: d.certNumber,
-      }));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(metadataOnly));
-      window.dispatchEvent(new Event("webuos_documents_updated"));
-    } catch (e) {
-      console.error("Failed to save documents to localStorage:", e);
+    saveStoredComplianceDocuments(updatedDocs);
+  };
+
+  const triggerVersionUpdate = (docId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setVersionTargetDocId(docId);
+    setTimeout(() => versionInputRef.current?.click(), 20);
+  };
+
+  const handleVersionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = versionTargetDocId;
+    e.target.value = "";
+    setVersionTargetDocId(null);
+    if (!file || !targetId) return;
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error(`"${file.name}" exceeds the 50MB file size limit.`);
+      return;
     }
+
+    const res = updateComplianceDocVersion({
+      docId: targetId,
+      file,
+      uploadedFrom: "Legal docs & Verify",
+    });
+    setDocuments(res.updatedDocs);
+    if (previewDoc?.id === targetId) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setPreviewDoc({
+          ...res.updatedDoc,
+          fileData: typeof reader.result === "string" ? reader.result : undefined,
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+    toast.success(
+      res.syncedSlot
+        ? `Updated to v${res.nextVersion} ("${file.name}") — synced with Recruiter Portal & Training & Admin Portal!`
+        : `Updated to v${res.nextVersion} ("${file.name}")!`
+    );
   };
 
   const processFiles = (fileList: FileList | File[]) => {
@@ -231,56 +127,91 @@ export function LegalDocumentsScreen() {
 
     if (validFiles.length === 0) return;
 
-    // 1. Create DocItems INSTANTLY and SYNCHRONOUSLY so user sees them right away
-    const newDocs: DocItem[] = validFiles.map((file) => {
-      const docId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const blobUrl = URL.createObjectURL(file);
-      return {
-        id: docId,
+    const syncedFiles: File[] = [];
+    const standaloneFiles: File[] = [];
+    validFiles.forEach((file) => {
+      const guessedSlot = inferSlotKeyFromComplianceDoc({
         name: file.name,
-        type: inferDocType(file.name),
-        size: formatFileSize(file.size),
-        uploadDate: "Just now",
-        status: "review" as const,
-        expiry: "Pending verification",
-        fileUrl: blobUrl,
-        certNumber: `DOC-${Math.floor(100000 + Math.random() * 900000)}`,
-        isNew: true,
-      };
+        type: inferComplianceDocType(file.name),
+      });
+      if (guessedSlot) {
+        uploadPortalDocumentVersion({
+          slotKey: guessedSlot,
+          file,
+          uploadedFrom: "Legal docs & Verify",
+        });
+        syncedFiles.push(file);
+      } else {
+        standaloneFiles.push(file);
+      }
     });
 
-    // 2. Update UI state immediately
-    setDocuments((prev) => {
-      const updated = [...newDocs, ...prev];
-      saveDocumentsToStorage(updated);
-      return updated;
-    });
+    if (standaloneFiles.length > 0) {
+      const nowLabel = formatVersionTimestamp();
+      const newDocs: DocItem[] = standaloneFiles.map((file) => {
+        const docId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const blobUrl = URL.createObjectURL(file);
+        const size = formatComplianceFileSize(file.size);
+        return {
+          id: docId,
+          name: file.name,
+          type: inferComplianceDocType(file.name),
+          size,
+          uploadDate: nowLabel,
+          status: "review" as const,
+          expiry: "Pending verification",
+          fileUrl: blobUrl,
+          certNumber: `DOC-${Math.floor(100000 + Math.random() * 900000)}`,
+          isNew: true,
+          version: 1,
+          versions: [
+            {
+              id: `${docId}-v1`,
+              version: 1,
+              fileName: file.name,
+              size,
+              uploadDate: nowLabel,
+              status: "review" as const,
+              uploadedFrom: "Legal docs & Verify" as const,
+            },
+          ],
+          sourcePortals: ["Legal docs & Verify" as const],
+        };
+      });
 
-    // Notify user
+      setDocuments((prev) => {
+        const updated = [...newDocs, ...prev];
+        saveDocumentsToStorage(updated);
+        return updated;
+      });
+
+      standaloneFiles.forEach((file, index) => {
+        const docId = newDocs[index].id;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = reader.result as string;
+          await saveComplianceFileToDB(docId, dataUrl);
+          setDocuments((current) =>
+            current.map((d) => (d.id === docId ? { ...d, fileData: dataUrl } : d))
+          );
+        };
+        reader.readAsDataURL(file);
+      });
+    } else if (syncedFiles.length > 0) {
+      setDocuments(getStoredComplianceDocuments());
+    }
+
     toast.success(
-      newDocs.length === 1
-        ? `"${newDocs[0].name}" added to Submitted Compliance Records below!`
-        : `${newDocs.length} documents added to Submitted Compliance Records below!`
+      syncedFiles.length > 0 && standaloneFiles.length === 0
+        ? `Updated ${syncedFiles.length} versioned document(s) and synced with Recruiter Portal & Training & Admin Portal!`
+        : validFiles.length === 1
+        ? `"${validFiles[0].name}" added to Submitted Compliance Records below!`
+        : `${validFiles.length} documents added to Submitted Compliance Records below!`
     );
 
-    // Scroll smoothly to the records list so user instantly sees their uploaded document
     setTimeout(() => {
       recordsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 100);
-
-    // 3. In background: asynchronously read binary and persist to IndexedDB
-    validFiles.forEach((file, index) => {
-      const docId = newDocs[index].id;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const dataUrl = reader.result as string;
-        await saveFileToIndexedDB(docId, dataUrl);
-        setDocuments((current) =>
-          current.map((d) => (d.id === docId ? { ...d, fileData: dataUrl } : d))
-        );
-      };
-      reader.readAsDataURL(file);
-    });
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -318,7 +249,7 @@ export function LegalDocumentsScreen() {
   const handleOpenPreview = async (doc: DocItem) => {
     // If fileData is missing in memory, load it from IndexedDB
     if (!doc.fileData) {
-      const dbData = await getFileFromIndexedDB(doc.id);
+      const dbData = await getComplianceFileFromDB(doc.id);
       if (dbData) {
         setPreviewDoc({ ...doc, fileData: dbData, fileUrl: dbData });
         return;
@@ -330,7 +261,7 @@ export function LegalDocumentsScreen() {
   const handleDownload = async (doc: DocItem) => {
     let url = doc.fileData || doc.fileUrl;
     if (!url) {
-      const dbData = await getFileFromIndexedDB(doc.id);
+      const dbData = await getComplianceFileFromDB(doc.id);
       if (dbData) url = dbData;
     }
 
@@ -355,7 +286,7 @@ export function LegalDocumentsScreen() {
         URL.revokeObjectURL(docToDelete.fileUrl);
       } catch {}
     }
-    await deleteFileFromIndexedDB(id);
+    await deleteComplianceFileFromDB(id);
     const updated = documents.filter((d) => d.id !== id);
     setDocuments(updated);
     saveDocumentsToStorage(updated);
@@ -365,11 +296,30 @@ export function LegalDocumentsScreen() {
     toast.info("Document deleted.");
   };
 
+  const verifiedCount = documents.filter((d) => d.status === "verified").length;
+  const pendingCount = documents.filter((d) => d.status !== "verified").length;
+  const completionPct = documents.length > 0 ? Math.round((verifiedCount / documents.length) * 100) : 0;
+  const allDocumentVersions = documents
+    .flatMap((doc) =>
+      (doc.versions ?? [
+        {
+          id: `${doc.id}-v${doc.version ?? 1}`,
+          version: doc.version ?? 1,
+          fileName: doc.name,
+          size: doc.size,
+          uploadDate: doc.uploadDate,
+          status: doc.status === "verified" ? ("verified" as const) : ("review" as const),
+          uploadedFrom: (doc.sourcePortals?.[0] ?? "Legal docs & Verify") as "Legal docs & Verify",
+        },
+      ]).map((v) => ({ ...v, docId: doc.id, docType: doc.type }))
+    )
+    .slice(0, 12);
+
   return (
     <div className="space-y-8">
       {/* Screen title & description now render in the dashboard header */}
 
-      {/* Hidden File Input */}
+      {/* Hidden File Input (New Upload) */}
       <input
         ref={fileInputRef}
         type="file"
@@ -379,6 +329,116 @@ export function LegalDocumentsScreen() {
         className="hidden"
         aria-label="Upload document files"
       />
+
+      {/* Hidden File Input (Update Version) */}
+      <input
+        ref={versionInputRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.webp,application/pdf,image/*"
+        onChange={handleVersionFileChange}
+        className="hidden"
+        aria-label="Upload new document version"
+      />
+
+      {/* Verification Status Summary (4 KPI Cards — matches Verification & Documents view) */}
+      <section className="rounded-3xl border border-border bg-card/80 p-6 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60 dark:shadow-none">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+            <div>
+              <h3 className="text-base font-bold text-foreground dark:text-white">
+                Verification Status
+              </h3>
+              <p className="text-xs text-muted-foreground dark:text-slate-400">
+                Current status of your document compliance &amp; synced portal registrations
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            {verifiedCount}/{documents.length} Completed
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-center">
+            <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">{verifiedCount}</p>
+            <p className="mt-1 text-xs font-semibold text-muted-foreground dark:text-slate-400">Verified</p>
+          </div>
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-center">
+            <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400">{pendingCount}</p>
+            <p className="mt-1 text-xs font-semibold text-muted-foreground dark:text-slate-400">Pending</p>
+          </div>
+          <div className="rounded-2xl border border-border bg-background/80 p-4 text-center dark:border-white/5 dark:bg-slate-950/40">
+            <p className="text-2xl font-extrabold text-foreground dark:text-white">{documents.length}</p>
+            <p className="mt-1 text-xs font-semibold text-muted-foreground dark:text-slate-400">Total Documents</p>
+          </div>
+          <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4 text-center">
+            <p className="text-2xl font-extrabold text-cyan-600 dark:text-cyan-400">{completionPct}%</p>
+            <p className="mt-1 text-xs font-semibold text-muted-foreground dark:text-slate-400">Completion</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Document Versions Section */}
+      <section className="rounded-3xl border border-border bg-card/80 p-6 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60 dark:shadow-none">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/70 dark:border-white/10">
+          <div className="flex items-center gap-2.5">
+            <History className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-foreground dark:text-white">Document Versions</h3>
+                <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-300">
+                  {allDocumentVersions.length} Versions
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground dark:text-slate-400">
+                Version updates sync automatically with Recruiter Portal &amp; Training &amp; Admin Portal
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleBrowseClick()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-all hover:bg-cyan-400 cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" /> Upload New Version
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
+          {allDocumentVersions.slice(0, 6).map((ver) => (
+            <div
+              key={ver.id}
+              className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-background/80 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/5 dark:bg-slate-950/40"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="rounded-lg bg-cyan-500/15 px-2 py-1 text-xs font-extrabold text-cyan-600 dark:text-cyan-300 shrink-0">
+                  v{ver.version}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-bold text-foreground dark:text-white truncate max-w-[260px]">
+                      {ver.fileName}
+                    </p>
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground dark:bg-white/5 dark:text-slate-300">
+                      {ver.docType}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground dark:text-slate-400">
+                    {ver.uploadedFrom} · {ver.size} · {ver.uploadDate}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => triggerVersionUpdate(ver.docId, e)}
+                className="inline-flex items-center gap-1 self-start sm:self-auto rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" /> New Version
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Upload Zone */}
       <section
@@ -437,84 +497,162 @@ export function LegalDocumentsScreen() {
         <div className="mt-4 space-y-3">
           {documents.map((doc) => {
             const isVerified = doc.status === "verified";
+            const currentVer = doc.version ?? 1;
+            const versions = doc.versions ?? [];
+            const isExpanded = expandedHistoryId === doc.id;
+            const syncedPortals = doc.sourcePortals?.length ? doc.sourcePortals : [];
             return (
               <div
                 key={doc.id}
                 onClick={() => handleOpenPreview(doc)}
-                className={`group flex flex-col gap-3 rounded-2xl border p-4 transition-all hover:border-cyan-500/50 hover:bg-card hover:shadow-soft sm:flex-row sm:items-center sm:justify-between dark:hover:border-cyan-500/40 dark:hover:bg-slate-900/60 cursor-pointer ${
+                className={`group rounded-2xl border p-4 transition-all hover:border-cyan-500/50 hover:bg-card hover:shadow-soft dark:hover:border-cyan-500/40 dark:hover:bg-slate-900/60 cursor-pointer ${
                   doc.isNew
                     ? "border-cyan-500/80 bg-cyan-500/5 ring-2 ring-cyan-500/30 dark:bg-cyan-500/10"
                     : "border-border/80 bg-background/80 dark:border-white/5 dark:bg-slate-950/60"
                 }`}
               >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-400 group-hover:scale-105 transition-transform">
-                    <FileText className="h-6 w-6" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-bold text-foreground dark:text-white truncate group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
-                        {doc.name}
-                      </p>
-                      <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground dark:bg-white/5 dark:text-slate-300 shrink-0">
-                        {doc.type}
-                      </span>
-                      {doc.isNew && (
-                        <span className="inline-flex items-center gap-1 rounded bg-cyan-500 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow-xs">
-                          <Sparkles className="h-2.5 w-2.5" /> Newly Added
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-400 group-hover:scale-105 transition-transform">
+                      <FileText className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-foreground dark:text-white truncate group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
+                          {doc.name}
+                        </p>
+                        <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-300 shrink-0">
+                          v{currentVer}
                         </span>
-                      )}
+                        <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground dark:bg-white/5 dark:text-slate-300 shrink-0">
+                          {doc.type}
+                        </span>
+                        {syncedPortals.map((src) => (
+                          <span
+                            key={src}
+                            className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-300 shrink-0"
+                          >
+                            {src}
+                          </span>
+                        ))}
+                        {doc.isNew && (
+                          <span className="inline-flex items-center gap-1 rounded bg-cyan-500 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 shadow-xs">
+                            <Sparkles className="h-2.5 w-2.5" /> Updated
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground dark:text-slate-400">
+                        {doc.size} · Uploaded {doc.uploadDate} · Validity: {doc.expiry}
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground dark:text-slate-400">
-                      {doc.size} · Uploaded {doc.uploadDate} · Validity: {doc.expiry}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 sm:justify-end shrink-0">
+                    {isVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approved
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                        <Clock className="h-3.5 w-3.5" /> Under Review
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={(e) => triggerVersionUpdate(doc.id, e)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300 cursor-pointer"
+                      title={`Upload version v${currentVer + 1}`}
+                    >
+                      <RefreshCw className="h-3 w-3" /> v{currentVer + 1}
+                    </button>
+
+                    {versions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedHistoryId(isExpanded ? null : doc.id);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-muted dark:text-slate-300 dark:hover:bg-white/10 cursor-pointer"
+                        title="Toggle version history"
+                      >
+                        <History className="h-3.5 w-3.5" /> {versions.length}
+                      </button>
+                    )}
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPreview(doc);
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-cyan-500/10 hover:text-cyan-600 dark:text-slate-400 dark:hover:bg-cyan-500/15 dark:hover:text-cyan-300 cursor-pointer"
+                        title="View document preview"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDownload(doc);
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                        title="Download document"
+                      >
+                        <Download className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDelete(doc.id, e)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 cursor-pointer"
+                        title="Delete document"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {isExpanded && versions.length > 0 && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="mt-3 space-y-1.5 rounded-xl border border-border/70 bg-muted/30 p-3 dark:border-white/10 dark:bg-slate-900/70"
+                  >
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground dark:text-slate-400">
+                      Document Version History
                     </p>
+                    {versions.map((ver, idx) => (
+                      <div
+                        key={ver.id}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground dark:text-slate-200"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              idx === 0
+                                ? "bg-cyan-500/20 text-cyan-600 dark:text-cyan-300"
+                                : "bg-muted text-muted-foreground dark:bg-white/10 dark:text-slate-400"
+                            }`}
+                          >
+                            v{ver.version}
+                          </span>
+                          <span className="truncate max-w-[240px]">{ver.fileName}</span>
+                          <span className="text-[11px] text-muted-foreground dark:text-slate-400">
+                            ({ver.size})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground dark:text-slate-400">
+                          <span>{ver.uploadedFrom}</span>
+                          <span>·</span>
+                          <span>{ver.uploadDate}</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 sm:justify-end shrink-0">
-                  {isVerified ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approved
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                      <Clock className="h-3.5 w-3.5" /> Under Review
-                    </span>
-                  )}
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenPreview(doc);
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-cyan-500/10 hover:text-cyan-600 dark:text-slate-400 dark:hover:bg-cyan-500/15 dark:hover:text-cyan-300 cursor-pointer"
-                      title="View document preview"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDownload(doc);
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
-                      title="Download document"
-                    >
-                      <Download className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDelete(doc.id, e)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 cursor-pointer"
-                      title="Delete document"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             );
           })}
@@ -666,6 +804,13 @@ export function LegalDocumentsScreen() {
               </button>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerVersionUpdate(previewDoc.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-600 hover:bg-cyan-500/20 dark:text-cyan-300 cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Update Version (v{(previewDoc.version ?? 1) + 1})
+                </button>
                 <button
                   type="button"
                   onClick={() => setPreviewDoc(null)}

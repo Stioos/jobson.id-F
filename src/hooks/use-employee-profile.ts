@@ -8,6 +8,17 @@ export interface EmployeeResumeItem {
   fileName: string;
   updatedAt: string;
   isPrimary: boolean;
+  version?: number;
+}
+
+export interface EmployeeVerificationDocItem {
+  id: string;
+  label: string;
+  desc: string;
+  status: "Verified" | "Pending" | "Rejected" | "Not Submitted";
+  fileName: string;
+  version: number;
+  updatedAt?: string;
 }
 
 export interface EmployeeReferenceItem {
@@ -31,6 +42,7 @@ export interface EmployeeProfileState {
   availability: string;
   careerObjectives: string;
   resumes: EmployeeResumeItem[];
+  verificationDocs: EmployeeVerificationDocItem[];
   references: EmployeeReferenceItem[];
 }
 
@@ -49,13 +61,39 @@ const DEFAULT_EMPLOYEE_PROFILE: EmployeeProfileState = {
   availability: "30 Days",
   careerObjectives:
     "Seeking a high-ownership engineering or technical leadership role building scalable cloud-native web applications, developer tools, and enterprise AI workflows.",
-  resumes: [
+  resumes: [],
+  verificationDocs: [
     {
-      id: "r1",
-      label: "Primary Tech Resume (2026)",
-      fileName: "FullStack_AI_Resume_2026.pdf",
-      updatedAt: "2 days ago",
-      isPrimary: true,
+      id: "edu-certs",
+      label: "Education Certificates",
+      desc: "Degree certificates, transcripts and mark sheets",
+      status: "Not Submitted",
+      fileName: "",
+      version: 0,
+    },
+    {
+      id: "exp-letters",
+      label: "Experience Letters",
+      desc: "Relieving letters, appointment letters, and service certificates",
+      status: "Not Submitted",
+      fileName: "",
+      version: 0,
+    },
+    {
+      id: "certs",
+      label: "Professional Certifications",
+      desc: "Industry certifications, licenses and course completion credentials",
+      status: "Not Submitted",
+      fileName: "",
+      version: 0,
+    },
+    {
+      id: "identity",
+      label: "Identity Verification",
+      desc: "Government-issued photo ID (Passport, National ID, or Driving License)",
+      status: "Not Submitted",
+      fileName: "",
+      version: 0,
     },
   ],
   references: [

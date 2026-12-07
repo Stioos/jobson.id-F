@@ -25,9 +25,21 @@ import {
   ArrowRight, ArrowLeft, CheckCircle2, FileText,
   Save, Send, User, FileCheck,
   AlertCircle, LogOut, Upload, Check, ChevronsUpDown, X,
+  History, RefreshCw, Clock, ShieldCheck,
 } from "lucide-react";
 import { MODEL_LABELS, LEAD_SOURCES, programs, partnerApplications } from "@/lib/partner-data";
 import type { PartnerApplication, PartnerModel } from "@/lib/partner-types";
+import {
+  DOCS_UPDATED_EVENT,
+  PORTAL_DOC_VERSIONS_UPDATED_EVENT,
+  SLOT_SPECS,
+  getPortalDocSlots,
+  uploadPortalDocumentVersion,
+  type CompliancePortalSource,
+  type PortalDocSlotKey,
+  type PortalDocSlotRecord,
+  type PortalDocSlotsMap,
+} from "@/lib/compliance-doc-versions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -618,6 +630,70 @@ export function PublicPartnerApply({ flow = "general", embedded = false, onConti
   }, [step, cfg.stepStorageKey]);
 
   const values = form.watch();
+  const portalSourceLabel: CompliancePortalSource =
+    flow === "recruitment"
+      ? "Recruiter Portal"
+      : flow === "training-centre"
+      ? "Training & Admin Portal"
+      : "Partner Application";
+
+  const [docSlots, setDocSlots] = React.useState<PortalDocSlotsMap>({});
+  const quickVersionInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [quickVersionSlot, setQuickVersionSlot] = React.useState<PortalDocSlotKey>("gst-certificate");
+
+  React.useEffect(() => {
+    const syncSlots = () => {
+      const latest = getPortalDocSlots();
+      setDocSlots(latest);
+      (["gst-certificate", "business-registration", "premises-proof", "pan-bank", "premises-insurance"] as PortalDocSlotKey[]).forEach(
+        (slotKey) => {
+          const record = latest[slotKey];
+          if (!record) return;
+          if (slotKey === "pan-bank" && flow !== "recruitment") return;
+          if ((slotKey === "premises-proof" || slotKey === "premises-insurance") && flow === "recruitment") return;
+          const spec = SLOT_SPECS[slotKey];
+          if (form.getValues(spec.draftNameField) !== record.fileName) {
+            form.setValue(spec.draftNameField, record.fileName, { shouldDirty: false });
+          }
+          if (!form.getValues(spec.draftCheckField)) {
+            form.setValue(spec.draftCheckField, true, { shouldDirty: false });
+          }
+        }
+      );
+    };
+
+    syncSlots();
+    window.addEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncSlots);
+    window.addEventListener(DOCS_UPDATED_EVENT, syncSlots);
+    window.addEventListener("storage", syncSlots);
+    return () => {
+      window.removeEventListener(PORTAL_DOC_VERSIONS_UPDATED_EVENT, syncSlots);
+      window.removeEventListener(DOCS_UPDATED_EVENT, syncSlots);
+      window.removeEventListener("storage", syncSlots);
+    };
+  }, [flow, form]);
+
+  const handleVersionedDocUpload = React.useCallback(
+    (slotKey: PortalDocSlotKey, file: File) => {
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error(`"${file.name}" exceeds the 50MB limit.`);
+        return;
+      }
+      const res = uploadPortalDocumentVersion({
+        slotKey,
+        file,
+        uploadedFrom: portalSourceLabel,
+      });
+      const spec = SLOT_SPECS[slotKey];
+      form.setValue(spec.draftNameField, file.name, { shouldDirty: true });
+      form.setValue(spec.draftCheckField, true, { shouldDirty: true });
+      setDocSlots(getPortalDocSlots());
+      toast.success(
+        `${spec.label} updated to v${res.nextVersion} ("${file.name}") — synced across portals & Legal docs & Verify.`
+      );
+    },
+    [form, portalSourceLabel]
+  );
   const currentStep = steps[step - 1] ?? steps[0];
   const progressPct = Math.round((step / steps.length) * 100);
   const isTrainingCentre = flow === "training-centre" || (flow === "general" && values.model === "CENTRE");
@@ -1646,19 +1722,204 @@ export function PublicPartnerApply({ flow = "general", embedded = false, onConti
 
                 {/* Documents Section */}
                 <div className="border-t border-slate-800/80 pt-5 space-y-3">
-                  <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
-                    Supporting Documents
-                  </p>
+                  {(() => {
+                    const activeSlotKeys: PortalDocSlotKey[] = isTrainingCentre
+                      ? ["gst-certificate", "business-registration", "premises-proof", "premises-insurance"]
+                      : ["gst-certificate", "business-registration", "pan-bank"];
+                    const totalDocs = activeSlotKeys.length;
+                    const uploadedFlags = [
+                      Boolean(values.hasGstCertificate || values.gstDocName || docSlots["gst-certificate"]),
+                      Boolean(values.hasBusinessRegistration || values.registrationDocName || docSlots["business-registration"]),
+                      ...(isTrainingCentre
+                        ? [Boolean(values.hasPremisesProof || values.premisesDocName || docSlots["premises-proof"])]
+                        : []),
+                      Boolean(
+                        values.hasInsurance ||
+                          values.insuranceDocName ||
+                          docSlots[isTrainingCentre ? "premises-insurance" : "pan-bank"]
+                      ),
+                    ];
+                    const uploadedCount = uploadedFlags.filter(Boolean).length;
+                    const verifiedCount = activeSlotKeys.filter(
+                      (key) => docSlots[key]?.status === "verified"
+                    ).length;
+                    const pendingReviewCount = activeSlotKeys.filter(
+                      (key) => docSlots[key]?.status === "review"
+                    ).length;
+                    const totalVersionsCount = activeSlotKeys.reduce(
+                      (sum, key) => sum + (docSlots[key]?.versions?.length ?? 0),
+                      0
+                    );
+                    const completionPct = Math.round((uploadedCount / totalDocs) * 100);
+                    const recentVersions = activeSlotKeys
+                      .flatMap((key) =>
+                        (docSlots[key]?.versions ?? []).map((ver) => ({
+                          ...ver,
+                          slotKey: key,
+                          slotLabel: SLOT_SPECS[key].label,
+                        }))
+                      )
+                      .slice(0, 6);
+                    const targetSlotForQuickUpload = activeSlotKeys.includes(quickVersionSlot)
+                      ? quickVersionSlot
+                      : activeSlotKeys[0];
+
+                    return (
+                      <div className="space-y-3">
+                        <input
+                          ref={quickVersionInputRef}
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleVersionedDocUpload(targetSlotForQuickUpload, f);
+                            e.target.value = "";
+                          }}
+                        />
+
+                        {/* Verification Status Card (matches Document Verification KPI layout) */}
+                        <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <ShieldCheck className={cn("h-4 w-4", theme.accentText)} />
+                              <p className={cn("text-xs font-bold uppercase tracking-wider", theme.accentText)}>
+                                Verification Status &amp; Supporting Documents
+                              </p>
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                {uploadedCount}/{totalDocs} Completed
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-400">
+                              Syncs across Recruiter Portal, Training &amp; Admin Portal &amp; Legal docs &amp; Verify
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-center">
+                            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2.5">
+                              <p className="text-lg font-extrabold text-emerald-300">{verifiedCount}</p>
+                              <p className="text-[10px] font-semibold text-slate-300">Verified</p>
+                            </div>
+                            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2.5">
+                              <p className="text-lg font-extrabold text-amber-300">{pendingReviewCount}</p>
+                              <p className="text-[10px] font-semibold text-slate-300">Pending Review</p>
+                            </div>
+                            <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-2.5 py-2.5">
+                              <p className="text-lg font-extrabold text-white">{totalDocs}</p>
+                              <p className="text-[10px] font-semibold text-slate-400">Total Documents</p>
+                            </div>
+                            <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-2.5">
+                              <p className="text-lg font-extrabold text-cyan-300">{completionPct}%</p>
+                              <p className="text-[10px] font-semibold text-slate-300">Completion</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Document Versions Card (matches reference Resume Versions layout) */}
+                        <div className="rounded-2xl border border-slate-800 bg-slate-950/75 p-4 sm:p-5 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+                            <div className="flex items-start gap-3">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
+                                <History className="h-4.5 w-4.5" />
+                              </span>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <p className="text-sm font-bold text-white">Document Versions</p>
+                                  <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
+                                    {totalVersionsCount} {totalVersionsCount === 1 ? "Version" : "Versions"}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  Upload primary and updated compliance documents in PDF, Word, or Image format
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                aria-label="Select document to update version"
+                                value={targetSlotForQuickUpload}
+                                onChange={(e) => setQuickVersionSlot(e.target.value as PortalDocSlotKey)}
+                                className="h-8 rounded-full border border-slate-700 bg-slate-900 px-3 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+                              >
+                                {activeSlotKeys.map((key) => (
+                                  <option key={key} value={key}>
+                                    {SLOT_SPECS[key].label} (v{(docSlots[key]?.currentVersion ?? 0) + 1})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => quickVersionInputRef.current?.click()}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-500/50 hover:bg-slate-800 hover:text-white cursor-pointer"
+                              >
+                                <Upload className="h-3.5 w-3.5" /> Upload New Version
+                              </button>
+                            </div>
+                          </div>
+
+                          {recentVersions.length === 0 ? (
+                            <div className="rounded-2xl border-2 border-dashed border-slate-800 bg-slate-900/30 px-4 py-8 text-center">
+                              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800/90 text-slate-300">
+                                <FileText className="h-5 w-5" />
+                              </div>
+                              <p className="mt-3 text-sm font-bold text-white">No document versions uploaded yet</p>
+                              <p className="mt-1 text-xs text-slate-400">
+                                Upload your latest compliance document to sync across Recruiter Portal, Training &amp; Admin Portal, and Legal docs &amp; Verify.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => quickVersionInputRef.current?.click()}
+                                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-cyan-500 px-5 py-2 text-xs font-bold text-slate-950 transition-all hover:bg-cyan-400 shadow-sm cursor-pointer"
+                              >
+                                <Upload className="h-3.5 w-3.5" /> Upload Document
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {recentVersions.map((ver) => (
+                                <div
+                                  key={ver.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-3 py-2 text-[11px]"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                                      v{ver.version}
+                                    </span>
+                                    <span className="font-medium text-slate-200 truncate max-w-[220px]">
+                                      {ver.fileName}
+                                    </span>
+                                    <span className="text-slate-500">· {ver.slotLabel}</span>
+                                  </div>
+                                  <span className="text-[10px] text-slate-400">
+                                    {ver.uploadedFrom} · {ver.uploadDate}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Document Upload & Management Section Header */}
+                        <div className="flex items-center gap-2 pt-1">
+                          <Upload className={cn("h-4 w-4", theme.accentText)} />
+                          <p className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                            Document Upload &amp; Management
+                          </p>
+                          <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
+                            {uploadedCount}/{totalDocs} Uploaded
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <DocumentUploadRow
                     label="GST Registration Certificate"
                     checked={Boolean(values.hasGstCertificate)}
-                    fileName={values.gstDocName}
+                    fileName={docSlots["gst-certificate"]?.fileName || values.gstDocName}
+                    slotRecord={docSlots["gst-certificate"]}
+                    sharedLabel="Synced: Recruiter + Training + Legal Docs"
                     onCheckedChange={(c) => form.setValue("hasGstCertificate", c, { shouldDirty: true })}
-                    onFileSelect={(name) => {
-                      form.setValue("gstDocName", name, { shouldDirty: true });
-                      form.setValue("hasGstCertificate", true, { shouldDirty: true });
-                    }}
+                    onFileUpload={(file) => handleVersionedDocUpload("gst-certificate", file)}
                   />
 
                   <DocumentUploadRow
@@ -1668,24 +1929,22 @@ export function PublicPartnerApply({ flow = "general", embedded = false, onConti
                         : "Business Registration Certificate (CIN / Trust / Society)"
                     }
                     checked={Boolean(values.hasBusinessRegistration)}
-                    fileName={values.registrationDocName}
+                    fileName={docSlots["business-registration"]?.fileName || values.registrationDocName}
+                    slotRecord={docSlots["business-registration"]}
+                    sharedLabel="Synced: Recruiter + Training + Legal Docs"
                     onCheckedChange={(c) => form.setValue("hasBusinessRegistration", c, { shouldDirty: true })}
-                    onFileSelect={(name) => {
-                      form.setValue("registrationDocName", name, { shouldDirty: true });
-                      form.setValue("hasBusinessRegistration", true, { shouldDirty: true });
-                    }}
+                    onFileUpload={(file) => handleVersionedDocUpload("business-registration", file)}
                   />
 
                   {isTrainingCentre && (
                     <DocumentUploadRow
                       label="Training Centre Lease / Ownership Proof & Floor Plan"
                       checked={Boolean(values.hasPremisesProof)}
-                      fileName={values.premisesDocName}
+                      fileName={docSlots["premises-proof"]?.fileName || values.premisesDocName}
+                      slotRecord={docSlots["premises-proof"]}
+                      sharedLabel="Synced: Training + Legal Docs"
                       onCheckedChange={(c) => form.setValue("hasPremisesProof", c, { shouldDirty: true })}
-                      onFileSelect={(name) => {
-                        form.setValue("premisesDocName", name, { shouldDirty: true });
-                        form.setValue("hasPremisesProof", true, { shouldDirty: true });
-                      }}
+                      onFileUpload={(file) => handleVersionedDocUpload("premises-proof", file)}
                     />
                   )}
 
@@ -1696,12 +1955,17 @@ export function PublicPartnerApply({ flow = "general", embedded = false, onConti
                         : "PAN Card & Cancelled Cheque / Bank Proof"
                     }
                     checked={Boolean(values.hasInsurance)}
-                    fileName={values.insuranceDocName}
+                    fileName={
+                      isTrainingCentre
+                        ? docSlots["premises-insurance"]?.fileName || values.insuranceDocName
+                        : docSlots["pan-bank"]?.fileName || values.insuranceDocName
+                    }
+                    slotRecord={isTrainingCentre ? docSlots["premises-insurance"] : docSlots["pan-bank"]}
+                    sharedLabel={isTrainingCentre ? "Synced: Training + Legal Docs" : "Synced: Recruiter + Legal Docs"}
                     onCheckedChange={(c) => form.setValue("hasInsurance", c, { shouldDirty: true })}
-                    onFileSelect={(name) => {
-                      form.setValue("insuranceDocName", name, { shouldDirty: true });
-                      form.setValue("hasInsurance", true, { shouldDirty: true });
-                    }}
+                    onFileUpload={(file) =>
+                      handleVersionedDocUpload(isTrainingCentre ? "premises-insurance" : "pan-bank", file)
+                    }
                   />
                 </div>
 
@@ -1889,44 +2153,144 @@ function DocumentUploadRow({
   label,
   checked,
   fileName,
+  slotRecord,
+  sharedLabel,
   onCheckedChange,
-  onFileSelect,
+  onFileUpload,
 }: {
   label: string;
   checked: boolean;
   fileName?: string;
+  slotRecord?: PortalDocSlotRecord;
+  sharedLabel?: string;
   onCheckedChange: (checked: boolean) => void;
-  onFileSelect: (name: string) => void;
+  onFileUpload: (file: File) => void;
 }) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const [showHistory, setShowHistory] = React.useState(false);
+  const currentVersion = slotRecord?.currentVersion ?? (fileName ? 1 : 0);
+  const versions = slotRecord?.versions ?? [];
+
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-      <label className="flex items-center gap-2.5 cursor-pointer">
-        <Checkbox checked={checked} onCheckedChange={(c) => onCheckedChange(Boolean(c))} />
-        <span className="text-sm text-slate-200">{label}</span>
-      </label>
-      <div className="flex items-center gap-2">
-        {fileName && <span className="text-xs text-slate-400 truncate max-w-[180px]">{fileName}</span>}
-        <input
-          ref={inputRef}
-          type="file"
-          className="hidden"
-          accept=".pdf,.jpg,.jpeg,.png"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onFileSelect(f.name);
-          }}
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => inputRef.current?.click()}
-          className="h-8 gap-1.5 border-slate-700 bg-slate-900 text-xs text-slate-200 hover:bg-slate-800 hover:text-white"
-        >
-          <Upload className="h-3 w-3" /> {fileName ? "Replace" : "Attach"}
-        </Button>
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <label className="flex items-center gap-2.5 cursor-pointer">
+            <Checkbox checked={checked} onCheckedChange={(c) => onCheckedChange(Boolean(c))} />
+            <span className="text-sm font-medium text-slate-200">{label}</span>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-1.5 pl-6 text-[11px]">
+            {currentVersion > 0 ? (
+              <>
+                <span className="inline-flex items-center rounded bg-cyan-500/15 px-1.5 py-0.5 font-semibold text-cyan-300">
+                  v{currentVersion}
+                </span>
+                {slotRecord?.status === "verified" ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-300">
+                    <CheckCircle2 className="h-2.5 w-2.5" /> Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">
+                    <Clock className="h-2.5 w-2.5" /> Under Review
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-slate-400">
+                <Clock className="h-2.5 w-2.5" /> Not Submitted
+              </span>
+            )}
+            {fileName && (
+              <span className="text-slate-300 truncate max-w-[220px]" title={fileName}>
+                {fileName}
+              </span>
+            )}
+            {slotRecord?.size && <span className="text-slate-500">· {slotRecord.size}</span>}
+            {slotRecord?.uploadDate && <span className="text-slate-500">· {slotRecord.uploadDate}</span>}
+            {sharedLabel && (
+              <span className="rounded border border-slate-700/80 bg-slate-900/70 px-1.5 py-0.5 text-[10px] text-slate-400">
+                {sharedLabel}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 pl-6 sm:pl-0">
+          {versions.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowHistory((s) => !s)}
+              className="h-8 gap-1 px-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              <History className="h-3.5 w-3.5" />
+              {versions.length} {versions.length === 1 ? "Version" : "Versions"}
+            </Button>
+          )}
+          <input
+            ref={inputRef}
+            type="file"
+            className="hidden"
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onFileUpload(f);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => inputRef.current?.click()}
+            className="h-8 gap-1.5 border-cyan-500/40 bg-slate-900 text-xs text-cyan-200 hover:bg-cyan-500/15 hover:text-white"
+          >
+            {currentVersion > 0 ? (
+              <>
+                <RefreshCw className="h-3 w-3" /> Update Version (v{currentVersion + 1})
+              </>
+            ) : (
+              <>
+                <Upload className="h-3 w-3" /> Attach v1
+              </>
+            )}
+          </Button>
+        </div>
       </div>
+
+      {showHistory && versions.length > 0 && (
+        <div className="ml-6 space-y-1.5 rounded-lg border border-slate-800/90 bg-slate-900/50 p-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Version History
+          </p>
+          {versions.map((ver, idx) => (
+            <div
+              key={ver.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-bold",
+                    idx === 0 ? "bg-cyan-500/20 text-cyan-300" : "bg-slate-800 text-slate-400"
+                  )}
+                >
+                  v{ver.version}
+                </span>
+                <span className="truncate max-w-[200px]">{ver.fileName}</span>
+                <span className="text-slate-500">({ver.size})</span>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                <span>{ver.uploadedFrom}</span>
+                <span>·</span>
+                <span>{ver.uploadDate}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

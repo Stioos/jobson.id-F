@@ -289,7 +289,7 @@ export function PartnerDocumentRow({
   uploadedDoc?: UploadedPartnerDoc;
   error?: string | null;
   onToggleReady: () => void;
-  onUploadComplete: (meta: UploadedPartnerDoc) => void;
+  onUploadComplete: (meta: UploadedPartnerDoc, file?: File) => void;
   onRemoveUpload: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -330,7 +330,7 @@ export function PartnerDocumentRow({
           sizeBytes: file.size,
           uploadedAt: new Date().toISOString(),
           status: "Uploaded",
-        });
+        }, file);
         toast.success(`Uploaded "${file.name}".`);
       } catch {
         toast.error("Failed to save uploaded file locally.");

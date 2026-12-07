@@ -195,7 +195,7 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
           : option.id === "universal"
             ? "university-basic"
             : option.id === "recruiter"
-              ? "recruitment-registration"
+              ? "recruiter-basic"
               : option.id === "training-admin"
                 ? "training-centre-registration"
                 : "business";
@@ -208,7 +208,7 @@ export function AccountTypeSelectionScreen({ onNavigate }: AccountTypeSelectionS
           : option.id === "universal"
             ? "University Registration"
             : option.id === "recruiter"
-              ? "Recruitment & Staffing Partner"
+              ? "Recruiter Registration"
               : option.id === "training-admin"
                 ? "Authorized Training Centre Partner"
                 : "Business Profile";
