@@ -278,6 +278,7 @@ export function PartnerDocumentRow({
   markedReady,
   uploadedDoc,
   error,
+  uploadInputId,
   onToggleReady,
   onUploadComplete,
   onRemoveUpload,
@@ -288,6 +289,7 @@ export function PartnerDocumentRow({
   markedReady: boolean;
   uploadedDoc?: UploadedPartnerDoc;
   error?: string | null;
+  uploadInputId?: string;
   onToggleReady: () => void;
   onUploadComplete: (meta: UploadedPartnerDoc) => void;
   onRemoveUpload: () => void;
@@ -380,6 +382,7 @@ export function PartnerDocumentRow({
   return (
     <>
       <input
+        id={uploadInputId}
         ref={inputRef}
         type="file"
         accept=".pdf,.png,.jpg,.jpeg,.webp"

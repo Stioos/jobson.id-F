@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
-  Award, Bot, Briefcase, Building2, CalendarDays, Check, Code2, Compass, FileText,
+  Award, Bot, Briefcase, Building2, CalendarDays, Check, Code2, Compass,
   GraduationCap, Handshake, Layers, Lightbulb, Pencil, Plus, Presentation, Rocket,
-  Sparkles, Target, Trash2, TrendingUp, Upload, Users, Wrench, X,
+  Sparkles, Target, Trash2, TrendingUp, Users, Wrench, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -41,10 +41,7 @@ import {
   CONTACT_DESIGNATION_OPTIONS,
   CONTACT_RESPONSIBILITY_OPTIONS,
   CORE_CONTACT_BLOCKS,
-  deleteUniversityFileBinary,
   OPTIONAL_CONTACT_ROLES,
-  saveUniversityFileBinary,
-  validateUploadedDocFile,
   type ContactEntry,
   type ContactRole,
   type ContactVerificationStatus,
@@ -74,83 +71,6 @@ type SharedContactShape = {
   authorizationLetterFileSize?: number;
 };
 
-function AuthorizationLetterUpload({
-  fileName,
-  fileSize,
-  maxSizeMb,
-  onUpload,
-  onRemove,
-}: {
-  fileName?: string;
-  fileSize?: number;
-  maxSizeMb: 2 | 5 | 10;
-  onUpload: (file: File) => void;
-  onRemove: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  return (
-    <div className="space-y-1.5 md:col-span-2 lg:col-span-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-violet-500/40 bg-violet-500/[0.04] px-3.5 py-2.5">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-foreground dark:text-slate-200">
-            Authorization Letter Upload
-          </p>
-          {fileName ? (
-            <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-emerald-700 dark:text-emerald-300">
-              <FileText className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate font-medium">{fileName}</span>
-              {typeof fileSize === "number" && fileSize > 0 && (
-                <span className="shrink-0 text-muted-foreground">
-                  ({Math.max(1, Math.round(fileSize / 1024))} KB)
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              PDF, JPG, or PNG authorization letter from institution head (max {maxSizeMb} MB).
-            </p>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onUpload(file);
-              e.target.value = "";
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => inputRef.current?.click()}
-            className="h-8 gap-1.5 rounded-lg border-violet-500/40 text-xs text-violet-700 hover:bg-violet-500/10 dark:text-violet-300 cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {fileName ? "Replace Letter" : "Upload Letter"}
-          </Button>
-          {fileName && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onRemove}
-              className="h-8 gap-1 px-2 text-xs text-rose-600 hover:bg-rose-500/10 cursor-pointer"
-              aria-label="Remove authorization letter"
-            >
-              <X className="h-3.5 w-3.5" /> Remove
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ContactFieldsEditor({
   contact,
   errorPrefix,
@@ -158,11 +78,8 @@ function ContactFieldsEditor({
   requiredEssential,
   requiredPhoneOverride,
   idPrefix,
-  maxDocSizeMb,
   onPatch,
   onSelectPriority,
-  onUploadAuthLetter,
-  onRemoveAuthLetter,
 }: {
   contact: SharedContactShape;
   errorPrefix: string;
@@ -170,11 +87,8 @@ function ContactFieldsEditor({
   requiredEssential?: boolean;
   requiredPhoneOverride?: boolean;
   idPrefix?: string;
-  maxDocSizeMb: 2 | 5 | 10;
   onPatch: (patch: Partial<SharedContactShape>) => void;
   onSelectPriority: (priority: "Primary" | "Secondary") => void;
-  onUploadAuthLetter: (file: File) => void;
-  onRemoveAuthLetter: () => void;
 }) {
   const designationOptions: string[] = [
     ...CONTACT_DESIGNATION_OPTIONS,
@@ -379,16 +293,6 @@ function ContactFieldsEditor({
           </SelectContent>
         </Select>
       </RegistrationField>
-
-      {contact.isAuthorizedSignatory === "YES" && (
-        <AuthorizationLetterUpload
-          fileName={contact.authorizationLetterFileName}
-          fileSize={contact.authorizationLetterFileSize}
-          maxSizeMb={maxDocSizeMb}
-          onUpload={onUploadAuthLetter}
-          onRemove={onRemoveAuthLetter}
-        />
-      )}
     </div>
   );
 }
@@ -554,67 +458,9 @@ export function UniversityContactsSection({
     );
   };
 
-  const handleUploadAuthLetter = (targetKey: string, file: File) => {
-    const err = validateUploadedDocFile(
-      { name: file.name, size: file.size, type: file.type },
-      { maxSizeMb: form.maxDocSizeMb }
-    );
-    if (err) {
-      toast.error(err);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = String(reader.result || "");
-      const fileId = `auth-letter-${targetKey}-${Date.now()}`;
-      await saveUniversityFileBinary(fileId, dataUrl);
-      const patch = {
-        authorizationLetterFileId: fileId,
-        authorizationLetterFileName: file.name,
-        authorizationLetterFileSize: file.size,
-      };
-      if (targetKey.startsWith("EXTRA:")) {
-        const prev = form.additionalContacts.find((c) => c.id === targetKey.slice(6));
-        if (prev?.authorizationLetterFileId) {
-          await deleteUniversityFileBinary(prev.authorizationLetterFileId);
-        }
-        updateExtraContact(targetKey.slice(6), patch);
-      } else {
-        const prev = form.contacts[targetKey as ContactRole];
-        if (prev?.authorizationLetterFileId) {
-          await deleteUniversityFileBinary(prev.authorizationLetterFileId);
-        }
-        patchRoleContact(targetKey as ContactRole, patch);
-      }
-      toast.success(`Authorization letter "${file.name}" attached.`);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleRemoveAuthLetter = async (targetKey: string, existingFileId?: string) => {
-    if (existingFileId) {
-      await deleteUniversityFileBinary(existingFileId);
-    }
-    const patch = {
-      authorizationLetterFileId: undefined,
-      authorizationLetterFileName: undefined,
-      authorizationLetterFileSize: undefined,
-    };
-    if (targetKey.startsWith("EXTRA:")) {
-      updateExtraContact(targetKey.slice(6), patch);
-    } else {
-      patchRoleContact(targetKey as ContactRole, patch);
-    }
-    toast.info("Authorization letter removed.");
-  };
-
   const confirmRemoveContact = async () => {
     if (!pendingRemove) return;
     if (pendingRemove.kind === "extra") {
-      const target = form.additionalContacts.find((c) => c.id === pendingRemove.id);
-      if (target?.authorizationLetterFileId) {
-        await deleteUniversityFileBinary(target.authorizationLetterFileId);
-      }
       setField(
         "additionalContacts",
         form.additionalContacts.filter((x) => x.id !== pendingRemove.id)
@@ -630,10 +476,6 @@ export function UniversityContactsSection({
       toast.info("Authorized contact removed.");
     } else {
       const role = pendingRemove.role;
-      const c = form.contacts[role];
-      if (c?.authorizationLetterFileId) {
-        await deleteUniversityFileBinary(c.authorizationLetterFileId);
-      }
       setField(
         "enabledOptionalContactRoles",
         form.enabledOptionalContactRoles.filter((r) => r !== role)
@@ -882,13 +724,8 @@ export function UniversityContactsSection({
           showError={showError}
           requiredEssential
           idPrefix={`u-ct-${resolvedActiveRole}`}
-          maxDocSizeMb={form.maxDocSizeMb}
           onPatch={(patch) => patchRoleContact(resolvedActiveRole, patch)}
           onSelectPriority={(p) => handlePriorityChange(resolvedActiveRole, p)}
-          onUploadAuthLetter={(file) => handleUploadAuthLetter(resolvedActiveRole, file)}
-          onRemoveAuthLetter={() =>
-            handleRemoveAuthLetter(resolvedActiveRole, activeContactEntry.authorizationLetterFileId)
-          }
         />
       </div>
 
@@ -980,7 +817,6 @@ export function UniversityContactsSection({
                       showError={showError}
                       requiredEssential
                       idPrefix={`u-extra-${ac.id}`}
-                      maxDocSizeMb={form.maxDocSizeMb}
                       onPatch={(patch) =>
                         updateExtraContact(ac.id, {
                           ...(patch as Partial<ExtraContactEntry>),
@@ -995,10 +831,6 @@ export function UniversityContactsSection({
                         })
                       }
                       onSelectPriority={(p) => handlePriorityChange(`EXTRA:${ac.id}`, p)}
-                      onUploadAuthLetter={(file) => handleUploadAuthLetter(`EXTRA:${ac.id}`, file)}
-                      onRemoveAuthLetter={() =>
-                        handleRemoveAuthLetter(`EXTRA:${ac.id}`, ac.authorizationLetterFileId)
-                      }
                     />
                   ) : (
                     <div className="grid grid-cols-1 gap-2 rounded-xl border border-border/60 bg-card/50 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3 dark:border-white/10">
@@ -1025,11 +857,7 @@ export function UniversityContactsSection({
                       <div>
                         <span className="text-[10px] font-semibold uppercase text-muted-foreground">Authorized Signatory</span>
                         <p className="text-muted-foreground">
-                          {ac.isAuthorizedSignatory === "YES"
-                            ? ac.authorizationLetterFileName
-                              ? `Yes (${ac.authorizationLetterFileName})`
-                              : "Yes (Letter pending)"
-                            : "No"}
+                          {ac.isAuthorizedSignatory === "YES" ? "Yes" : "No"}
                         </p>
                       </div>
                     </div>

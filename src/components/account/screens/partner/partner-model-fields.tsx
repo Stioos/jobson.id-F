@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CheckCircle2, FileCheck2, Info } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,6 @@ import {
   SERVICE_DELIVERY_MODELS, SERVICE_SLA_WINDOWS, SOURCING_CHANNELS,
   TECH_CLOUD_INFRA_OPTIONS, TECH_PARTNER_TIERS, TECH_SUPPORT_MODEL_OPTIONS,
   TECHNOLOGY_OEMS, TECHNOLOGY_STACKS, TIME_TO_FILL_OPTIONS,
-  getRequiredDocsForModel,
   type PartnerFormState,
 } from "@/lib/partner-registration";
 import { getIndustryCrossPageSuggestions } from "@/lib/partner-industry-options";
@@ -67,7 +66,6 @@ export function PartnerModelFields({
 }: PartnerModelFieldsProps) {
   const isFull = variant === "full";
   const modelMeta = PARTNER_MODEL_OPTIONS.find((m) => m.value === form.model);
-  const requiredDocs = getRequiredDocsForModel(form.model);
   const selectedCsvTags = parseCsvList(form.targetMarket);
   const showCustomOther =
     (form.model === "SERVICE" || form.model === "TECHNOLOGY") && selectedCsvTags.includes("Other");
@@ -560,7 +558,7 @@ export function PartnerModelFields({
             {modelMeta?.label} — Required Setup
           </p>
           <p className="text-[11px] text-muted-foreground">
-            Synced automatically with Centre / Model Details &amp; Documents.
+            Synced automatically with Centre / Model Details.
           </p>
         </div>
         {onOpenFullSection && (
@@ -576,14 +574,6 @@ export function PartnerModelFields({
       </div>
 
       {fieldsBody}
-
-      <p className="flex items-start gap-1.5 rounded-lg border border-border/60 bg-background/70 px-3 py-2 text-[11px] text-muted-foreground dark:border-white/10 dark:bg-slate-950/40">
-        <FileCheck2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-600" />
-        <span>
-          <strong className="font-medium text-foreground dark:text-slate-200">Required docs:</strong>{" "}
-          {requiredDocs.join(" · ")}
-        </span>
-      </p>
     </div>
   );
 }
