@@ -202,7 +202,7 @@ export function buildPartnerDocumentRequirements(f: PartnerFormState): DynamicDo
         sourceSection: "Centre / Model Details (Technology)",
         relatedField: [...f.techCloudInfra, ...f.experienceAreas].join(", "),
         category: `${modelLabel} Verification`,
-        requirementType: "Conditional",
+        requirementType: f.techCloudInfra.length > 0 ? "Mandatory" : "Conditional",
         applicable: true,
       });
     }
@@ -227,7 +227,7 @@ export function buildPartnerDocumentRequirements(f: PartnerFormState): DynamicDo
         sourceSection: "Centre / Model Details (AI)",
         relatedField: f.aiComplianceStandards.join(", "),
         category: `${modelLabel} Verification`,
-        requirementType: "Conditional",
+        requirementType: "Mandatory",
         applicable: true,
       });
     }
@@ -258,7 +258,35 @@ export function buildPartnerDocumentRequirements(f: PartnerFormState): DynamicDo
     }
   }
 
-  // 3. Conditional Experience & Governance Triggers
+  // 3. Conditional & Skill-Driven Mandatory Triggers
+  const filledSkills = Array.from(
+    new Set([
+      ...f.specializations.filter((s) => s !== "Other"),
+      ...(f.customSpecialization.trim() ? [f.customSpecialization.trim()] : []),
+      ...f.associatedTechnologies.filter((t) => t !== "Other"),
+      ...(f.customAssociatedTechnology.trim() ? [f.customAssociatedTechnology.trim()] : []),
+      ...f.experienceAreas,
+    ])
+  );
+  const hasMandatorySkills =
+    f.specializations.length > 0 ||
+    Boolean(f.customSpecialization.trim()) ||
+    f.associatedTechnologies.length > 0;
+
+  if (filledSkills.length > 0 || f.industryDomain.trim()) {
+    specs.push({
+      id: "Domain & Skill Qualification Proof",
+      name: "Domain, Specialization & Skill Credentials",
+      description: "Team certifications, skill portfolio, or project completion proofs matching your filled domain skills.",
+      whyRequired: `Substantiates filled skills (${filledSkills.slice(0, 4).join(", ") || f.industryDomain}).`,
+      sourceSection: "Industry Hierarchy & Experience",
+      relatedField: filledSkills.slice(0, 5).join(", ") || f.industryDomain,
+      category: "Skill, Domain & Background Credentials",
+      requirementType: hasMandatorySkills ? "Mandatory" : "Conditional",
+      applicable: true,
+    });
+  }
+
   if (f.previousFranchiseChoice === "YES" || f.operatedFranchiseBefore) {
     specs.push({
       id: "Previous Franchise / Partner Association Proof",
@@ -267,8 +295,8 @@ export function buildPartnerDocumentRequirements(f: PartnerFormState): DynamicDo
       whyRequired: `Requested because you reported prior franchise/partner experience (${f.previousBrandReference || "declared brand"}).`,
       sourceSection: "Experience",
       relatedField: [f.previousBrandReference, f.previousFranchiseYears].filter(Boolean).join(" · ") || "Previous Franchise: Yes",
-      category: "Experience & Background Evidence",
-      requirementType: "Conditional",
+      category: "Skill, Domain & Background Credentials",
+      requirementType: "Mandatory",
       applicable: true,
     });
   }
@@ -281,8 +309,8 @@ export function buildPartnerDocumentRequirements(f: PartnerFormState): DynamicDo
       whyRequired: "Requested because you selected Government / NSDC / CSR skilling experience.",
       sourceSection: "Business Profile & Experience",
       relatedField: "Government / CSR Projects",
-      category: "Experience & Background Evidence",
-      requirementType: "Conditional",
+      category: "Skill, Domain & Background Credentials",
+      requirementType: "Mandatory",
       applicable: true,
     });
   }

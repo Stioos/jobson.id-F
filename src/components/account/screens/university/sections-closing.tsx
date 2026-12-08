@@ -40,6 +40,7 @@ import {
   mapUniversityStatusToUi,
 } from "@/lib/university-document-rules";
 import { DocumentRequirementCard } from "../shared/document-requirement-card";
+import { DocumentVerificationOverview, type DocumentFilterKey } from "../shared/document-verification-overview";
 import { DeclarationsPanel } from "../shared/declarations-panel";
 import {
   downloadUniversityUploadedDoc,
@@ -76,6 +77,7 @@ export function UniversityDocumentsSection({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadIntentRef = useRef<{ category: string; replaceId?: string } | null>(null);
   const [uploadingCategory, setUploadingCategory] = useState<string | null>(null);
+  const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
   const [previewDoc, setPreviewDoc] = useState<{ meta: UploadedUniversityDoc; dataUrl: string | null } | null>(null);
 
   const documentGroups = buildUniversityDocumentGroups(form);
@@ -185,16 +187,40 @@ export function UniversityDocumentsSection({
     );
   };
 
-  const derivedSignals = [
-    form.institutionType || form.entityType || "Institution",
-    ...form.accreditationBodies,
-    form.hasPlacementCell ? "Placement Cell" : "",
-    (form.researchFocusAreas?.length ?? 0) > 0 ? "Research" : "",
-    form.primaryIndustry || "",
-  ].filter(Boolean);
+  const institutionTypeLabel =
+    INSTITUTION_TYPES.find((t) => t.value === form.institutionType)?.label ||
+    form.institutionType ||
+    form.entityType ||
+    "Institution";
+
+  const nextPendingItem = documentGroups
+    .flatMap((g) => g.items)
+    .find(
+      (item) =>
+        item.applicable &&
+        !form.uploadedDocuments.some(
+          (u) => u.category === item.id && u.verificationStatus !== "Rejected"
+        )
+    );
+
+  const filteredDocumentGroups = documentGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (docFilter === "all") return true;
+        const uploads = form.uploadedDocuments.filter((u) => u.category === item.id);
+        const hasValidUpload = uploads.some((u) => u.verificationStatus !== "Rejected");
+        const hasRejected = uploads.some((u) => u.verificationStatus === "Rejected");
+        if (docFilter === "uploaded") return hasValidUpload;
+        if (docFilter === "mandatory") return item.applicable && item.requirementType === "Mandatory";
+        if (stats.rejectedCount > 0) return hasRejected;
+        return item.applicable && item.requirementType === "Mandatory" && !hasValidUpload;
+      }),
+    }))
+    .filter((group) => docFilter === "all" || group.items.length > 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -203,45 +229,26 @@ export function UniversityDocumentsSection({
         onChange={handleRowFilePicked}
       />
 
-      {/* Dynamic Context Banner */}
-      <div className="rounded-2xl border border-violet-500/25 bg-violet-500/[0.04] p-4 dark:border-violet-500/20">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-semibold text-foreground dark:text-white">
-              Tailored Institutional Document Requirements
-            </p>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Generated directly from your Institution Details, Accreditation Bodies, Academic Metrics, Contacts, and Industry Hierarchy. Unrelated generic documents are automatically hidden.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
-              Mandatory Ready: {stats.mandatorySatisfied}/{stats.mandatoryTotal}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-border bg-background/80 px-2.5 py-1 text-[11px] font-medium text-foreground dark:border-white/10 dark:text-slate-200">
-              Applicable: {stats.totalApplicable} · Uploaded: {stats.uploadedTotal}
-            </span>
-            {stats.rejectedCount > 0 && (
-              <span className="inline-flex items-center rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                {stats.rejectedCount} Resubmission Needed
-              </span>
-            )}
-          </div>
-        </div>
-        {derivedSignals.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-muted-foreground">Active inputs:</span>
-            {derivedSignals.map((sig) => (
-              <span
-                key={sig}
-                className="rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-foreground dark:border-white/10 dark:text-slate-200"
-              >
-                {sig}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <DocumentVerificationOverview
+        accent="violet"
+        portalBadge={institutionTypeLabel}
+        sectionLabel="UNIVERSITY DOCUMENTS & VERIFICATION"
+        title="Documents & Verification"
+        subtitle={`Upload credentials matched to ${form.institutionName.trim() || "your institution"} and filled specializations.`}
+        mandatorySatisfied={stats.mandatorySatisfied}
+        mandatoryTotal={stats.mandatoryTotal}
+        uploadedCount={stats.uploadedTotal}
+        applicableTotal={stats.totalApplicable}
+        rejectedCount={stats.rejectedCount}
+        activeFilter={docFilter}
+        onSelectFilter={setDocFilter}
+        onQuickUpload={nextPendingItem ? () => triggerUploadFor(nextPendingItem.id) : undefined}
+        quickUploadLabel={
+          nextPendingItem?.requirementType === "Mandatory"
+            ? "Upload Mandatory File"
+            : "Upload Document"
+        }
+      />
 
       {showError("documents") && (
         <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-400">
@@ -249,220 +256,254 @@ export function UniversityDocumentsSection({
         </p>
       )}
 
-      {/* Dynamic Rule-Driven Document Groups */}
-      {documentGroups.map((group, gIdx) => (
-        <div
-          key={group.id}
-          className={cn(
-            "space-y-3",
-            gIdx > 0 && "border-t border-border/60 pt-5 dark:border-white/10"
-          )}
-        >
-          <div>
-            <RegistrationGroupLabel dotClass="bg-violet-500">
-              {group.title}
-            </RegistrationGroupLabel>
-            <p className="mt-1 text-[11px] text-muted-foreground">{group.subtitle}</p>
-          </div>
+      {filteredDocumentGroups.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-card px-5 py-6 text-xs text-muted-foreground dark:border-white/10">
+          <span>No documents currently match this filter.</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setDocFilter("all")}
+            className="h-8 rounded-lg px-3 text-xs cursor-pointer"
+          >
+            Show all documents
+          </Button>
+        </div>
+      )}
 
-          {group.items.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border/80 bg-muted/25 px-4 py-3 text-xs text-muted-foreground dark:border-white/15">
-              {group.id === "ACCREDITATION"
-                ? "No accreditation bodies (NAAC, NBA, UGC, AICTE, NIRF, ISO) were selected in Accreditation & Approvals, so no regulatory accreditation uploads are required."
-                : "No conditional academic, placement, or research metrics triggered extra documents for this section."}
+      {/* Clean Single-Column Document Upload & Management Groups */}
+      {filteredDocumentGroups.map((group) => {
+        const groupUploadedCount = group.items.filter((item) =>
+          form.uploadedDocuments.some(
+            (u) => u.category === item.id && u.verificationStatus !== "Rejected"
+          )
+        ).length;
+
+        return (
+          <div
+            key={group.id}
+            className="space-y-3 rounded-2xl border border-border bg-card p-5 dark:border-white/10"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <RegistrationGroupLabel dotClass="bg-violet-500">
+                  {group.title}
+                </RegistrationGroupLabel>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{group.subtitle}</p>
+              </div>
+              {group.items.length > 0 && (
+                <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-semibold text-foreground dark:border-white/10 dark:text-slate-200">
+                  {groupUploadedCount}/{group.items.length} Uploaded
+                </span>
+              )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-              {group.items.map((item) => {
-                const isChecked = form.documents.includes(item.id);
-                const uploadsForItem = form.uploadedDocuments.filter(
-                  (u) => u.category === item.id
-                );
-                const latestUpload = uploadsForItem[uploadsForItem.length - 1];
-                const rejectedUpload = uploadsForItem.find((u) => u.verificationStatus === "Rejected");
-                const activeUpload = rejectedUpload ?? latestUpload;
 
-                const status = mapUniversityStatusToUi(
-                  activeUpload?.verificationStatus,
-                  item.applicable,
-                  uploadsForItem.length > 0
-                );
+            {group.items.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-3 text-xs text-muted-foreground dark:border-white/15">
+                {group.id === "ACCREDITATION"
+                  ? "No accreditation bodies (NAAC, NBA, UGC, AICTE, NIRF, ISO) selected — no uploads required here."
+                  : "No conditional placement, research, or domain skills triggered extra documents here."}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {group.items.map((item) => {
+                  const isChecked = form.documents.includes(item.id);
+                  const uploadsForItem = form.uploadedDocuments.filter(
+                    (u) => u.category === item.id
+                  );
+                  const latestUpload = uploadsForItem[uploadsForItem.length - 1];
+                  const rejectedUpload = uploadsForItem.find((u) => u.verificationStatus === "Rejected");
+                  const activeUpload = rejectedUpload ?? latestUpload;
 
-                const reqErr =
-                  showError(`docreq-${item.id}`) ||
-                  (activeUpload ? showError(`doc-${activeUpload.id}-rejected`) : null);
+                  const status = mapUniversityStatusToUi(
+                    activeUpload?.verificationStatus,
+                    item.applicable,
+                    uploadsForItem.length > 0
+                  );
 
-                const isSingleInline = !item.allowMultiple && uploadsForItem.length <= 1;
+                  const reqErr =
+                    showError(`docreq-${item.id}`) ||
+                    (activeUpload ? showError(`doc-${activeUpload.id}-rejected`) : null);
 
-                return (
-                  <DocumentRequirementCard
-                    key={item.id}
-                    accent="violet"
-                    title={item.name}
-                    description={item.description}
-                    whyRequired={item.whyRequired}
-                    sourceSection={item.sourceSection}
-                    relatedField={item.relatedField}
-                    requirementType={item.requirementType}
-                    status={status}
-                    applicable={item.applicable}
-                    validityNote={item.validityNote}
-                    validityAlert={item.validityAlert}
-                    fileName={isSingleInline ? activeUpload?.fileName : undefined}
-                    fileSizeLabel={
-                      isSingleInline && activeUpload ? formatUniversityFileSize(activeUpload.fileSize) : undefined
-                    }
-                    rejectionReason={
-                      isSingleInline ? activeUpload?.verificationRemarks?.trim() : undefined
-                    }
-                    error={reqErr}
-                    checked={item.applicable ? isChecked : undefined}
-                    onToggleChecked={item.applicable ? () => toggleDoc(item.id) : undefined}
-                    addMoreLabel={
-                      item.allowMultiple === "programme"
-                        ? "Add Programme"
-                        : item.allowMultiple === "year"
-                          ? "Add Year"
+                  const isSingleInline = !item.allowMultiple && uploadsForItem.length <= 1;
+
+                  return (
+                    <DocumentRequirementCard
+                      key={item.id}
+                      accent="violet"
+                      title={item.name}
+                      description={item.description}
+                      whyRequired={item.whyRequired}
+                      sourceSection={item.sourceSection}
+                      relatedField={item.relatedField}
+                      requirementType={item.requirementType}
+                      status={status}
+                      applicable={item.applicable}
+                      validityNote={item.validityNote}
+                      validityAlert={item.validityAlert}
+                      fileName={isSingleInline ? activeUpload?.fileName : undefined}
+                      fileSizeLabel={
+                        isSingleInline && activeUpload ? formatUniversityFileSize(activeUpload.fileSize) : undefined
+                      }
+                      rejectionReason={
+                        isSingleInline ? activeUpload?.verificationRemarks?.trim() : undefined
+                      }
+                      error={reqErr}
+                      checked={item.applicable ? isChecked : undefined}
+                      onToggleChecked={item.applicable ? () => toggleDoc(item.id) : undefined}
+                      addMoreLabel={
+                        item.allowMultiple === "programme"
+                          ? "Add Programme"
+                          : item.allowMultiple === "year"
+                            ? "Add Year"
+                            : undefined
+                      }
+                      isLoading={uploadingCategory === item.id}
+                      onUploadClick={() => triggerUploadFor(item.id)}
+                      onPreviewClick={
+                        isSingleInline && activeUpload ? () => handleRowPreview(activeUpload) : undefined
+                      }
+                      onDownloadClick={
+                        isSingleInline && activeUpload ? () => downloadUniversityUploadedDoc(activeUpload) : undefined
+                      }
+                      onReplaceClick={
+                        isSingleInline && activeUpload && item.applicable
+                          ? () => triggerUploadFor(item.id, activeUpload.id)
                           : undefined
-                    }
-                    isLoading={uploadingCategory === item.id}
-                    onUploadClick={() => triggerUploadFor(item.id)}
-                    onPreviewClick={
-                      isSingleInline && activeUpload ? () => handleRowPreview(activeUpload) : undefined
-                    }
-                    onDownloadClick={
-                      isSingleInline && activeUpload ? () => downloadUniversityUploadedDoc(activeUpload) : undefined
-                    }
-                    onReplaceClick={
-                      isSingleInline && activeUpload && item.applicable
-                        ? () => triggerUploadFor(item.id, activeUpload.id)
-                        : undefined
-                    }
-                    onRemoveClick={
-                      isSingleInline && activeUpload ? () => handleRowRemove(activeUpload.id) : undefined
-                    }
-                  >
-                    {!isSingleInline && uploadsForItem.length > 0 && (
-                      <div className="space-y-2 border-t border-border/50 pt-2.5 dark:border-white/10">
-                        {uploadsForItem.map((u) => (
-                          <div
-                            key={u.id}
-                            className="space-y-2 rounded-xl border border-border/70 bg-card/70 p-2.5 text-xs dark:border-white/10"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium text-foreground dark:text-white">
-                                  {u.fileName}
-                                </p>
-                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                  <span className="text-[11px] text-muted-foreground">
-                                    {formatUniversityFileSize(u.fileSize)}
-                                  </span>
-                                  <VerificationStatusBadge status={u.verificationStatus} />
+                      }
+                      onRemoveClick={
+                        isSingleInline && activeUpload ? () => handleRowRemove(activeUpload.id) : undefined
+                      }
+                    >
+                      {!isSingleInline && uploadsForItem.length > 0 && (
+                        <div className="space-y-2 border-t border-border/50 pt-2.5 dark:border-white/10">
+                          {uploadsForItem.map((u) => (
+                            <div
+                              key={u.id}
+                              className="space-y-2 rounded-xl border border-border/70 bg-card/70 p-2.5 text-xs dark:border-white/10"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-medium text-foreground dark:text-white">
+                                    {u.fileName}
+                                  </p>
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {formatUniversityFileSize(u.fileSize)}
+                                    </span>
+                                    <VerificationStatusBadge status={u.verificationStatus} />
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleRowPreview(u)}
-                                  className="h-7 gap-1 px-2 text-[11px] cursor-pointer"
-                                >
-                                  <Eye className="h-3 w-3" /> Preview
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => downloadUniversityUploadedDoc(u)}
-                                  className="h-7 gap-1 px-2 text-[11px] cursor-pointer"
-                                >
-                                  <Download className="h-3 w-3" /> Download
-                                </Button>
-                                {item.applicable && (
+                                <div className="flex flex-wrap items-center gap-1">
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => triggerUploadFor(item.id, u.id)}
+                                    onClick={() => handleRowPreview(u)}
                                     className="h-7 gap-1 px-2 text-[11px] cursor-pointer"
                                   >
-                                    <RefreshCw className="h-3 w-3" /> Replace
+                                    <Eye className="h-3 w-3" /> Preview
                                   </Button>
-                                )}
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleRowRemove(u.id)}
-                                  className="h-7 gap-1 px-2 text-[11px] text-rose-600 hover:bg-rose-500/10 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3 w-3" /> Remove
-                                </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => downloadUniversityUploadedDoc(u)}
+                                    className="h-7 gap-1 px-2 text-[11px] cursor-pointer"
+                                  >
+                                    <Download className="h-3 w-3" /> Download
+                                  </Button>
+                                  {item.applicable && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => triggerUploadFor(item.id, u.id)}
+                                      className="h-7 gap-1 px-2 text-[11px] cursor-pointer"
+                                    >
+                                      <RefreshCw className="h-3 w-3" /> Replace
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleRowRemove(u.id)}
+                                    className="h-7 gap-1 px-2 text-[11px] text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3 w-3" /> Remove
+                                  </Button>
+                                </div>
                               </div>
+
+                              {item.allowMultiple === "programme" && (
+                                <Input
+                                  className={cn(regInputCls, "h-8 text-xs")}
+                                  placeholder="Programme Name (e.g. B.Tech CSE)"
+                                  value={u.programmeName || ""}
+                                  onChange={(e) =>
+                                    updateUploadedMeta(u.id, { programmeName: e.target.value })
+                                  }
+                                />
+                              )}
+
+                              {item.allowMultiple === "year" && (
+                                <Input
+                                  className={cn(regInputCls, "h-8 text-xs")}
+                                  placeholder="Academic Year (e.g. 2025-26)"
+                                  value={u.academicYear || ""}
+                                  onChange={(e) =>
+                                    updateUploadedMeta(u.id, { academicYear: e.target.value })
+                                  }
+                                />
+                              )}
+
+                              {u.verificationStatus === "Rejected" && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-300">
+                                  <span>
+                                    <span className="font-semibold">Resubmission Required:</span>{" "}
+                                    {u.verificationRemarks?.trim() || "Please upload a clear replacement file."}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => triggerUploadFor(item.id, u.id)}
+                                    className="h-6 gap-1 rounded px-2 text-[10px] border-rose-500/40 text-rose-700 cursor-pointer"
+                                  >
+                                    <RefreshCw className="h-2.5 w-2.5" /> Resubmit File
+                                  </Button>
+                                </div>
+                              )}
                             </div>
+                          ))}
+                        </div>
+                      )}
+                    </DocumentRequirementCard>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
 
-                            {item.allowMultiple === "programme" && (
-                              <Input
-                                className={cn(regInputCls, "h-8 text-xs")}
-                                placeholder="Programme Name (e.g. B.Tech CSE)"
-                                value={u.programmeName || ""}
-                                onChange={(e) =>
-                                  updateUploadedMeta(u.id, { programmeName: e.target.value })
-                                }
-                              />
-                            )}
-
-                            {item.allowMultiple === "year" && (
-                              <Input
-                                className={cn(regInputCls, "h-8 text-xs")}
-                                placeholder="Academic Year (e.g. 2025-26)"
-                                value={u.academicYear || ""}
-                                onChange={(e) =>
-                                  updateUploadedMeta(u.id, { academicYear: e.target.value })
-                                }
-                              />
-                            )}
-
-                            {u.verificationStatus === "Rejected" && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-300">
-                                <span>
-                                  <span className="font-semibold">Resubmission Required:</span>{" "}
-                                  {u.verificationRemarks?.trim() || "Please upload a clear replacement file."}
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => triggerUploadFor(item.id, u.id)}
-                                  className="h-6 gap-1 rounded px-2 text-[10px] border-rose-500/40 text-rose-700 cursor-pointer"
-                                >
-                                  <RefreshCw className="h-2.5 w-2.5" /> Resubmit File
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </DocumentRequirementCard>
-                );
-              })}
-            </div>
-          )}
+      <details className="rounded-2xl border border-border bg-card p-4 dark:border-white/10">
+        <summary className="cursor-pointer text-xs font-semibold text-foreground dark:text-white">
+          Document Reference Metadata, Dates &amp; Size Limit (Optional)
+        </summary>
+        <div className="mt-4">
+          <UniversityDocumentManager
+            title="Reference Numbers, Issue/Expiry Dates & Size Limit"
+            categories={relevantCategories}
+            docs={form.uploadedDocuments}
+            onChangeDocs={(next) => setField("uploadedDocuments", next)}
+            maxSizeMb={form.maxDocSizeMb}
+            onChangeMaxSizeMb={(mb) => setField("maxDocSizeMb", mb)}
+            showError={showError}
+          />
         </div>
-      ))}
-
-      <UniversityDocumentManager
-        title="Optional Metadata, Issue/Expiry Dates & Size Limit Tracking"
-        categories={relevantCategories}
-        docs={form.uploadedDocuments}
-        onChangeDocs={(next) => setField("uploadedDocuments", next)}
-        maxSizeMb={form.maxDocSizeMb}
-        onChangeMaxSizeMb={(mb) => setField("maxDocSizeMb", mb)}
-        showError={showError}
-      />
+      </details>
 
       {previewDoc && (
         <UniversityDocPreviewModal

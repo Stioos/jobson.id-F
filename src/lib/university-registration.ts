@@ -1841,6 +1841,19 @@ export function validateUniversityStep(stepId: UniversityStepId, f: UniversityFo
         }
       }
     }
+    const hasMandatorySkill =
+      (f.industrySpecializations?.length ?? 0) > 0 ||
+      Boolean(f.customIndustrySpecialization?.trim());
+    if (hasMandatorySkill) {
+      const skillUploaded = f.uploadedDocuments.some(
+        (d) => d.category === "Domain & Skill Readiness Proof" && d.verificationStatus !== "Rejected"
+      );
+      const skillChecked = f.documents.includes("Domain & Skill Readiness Proof");
+      if (!skillUploaded && !skillChecked) {
+        e["docreq-Domain & Skill Readiness Proof"] =
+          "Upload supporting proof for your filled Domain & Specialization skills.";
+      }
+    }
     for (const doc of f.uploadedDocuments) {
       if (doc.issueDate && doc.expiryDate && doc.expiryDate < doc.issueDate) {
         e[`doc-${doc.id}-expiryDate`] = "Expiry date cannot precede issue date.";

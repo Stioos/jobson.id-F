@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Briefcase, CheckCircle2, Clock, FlaskConical, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Briefcase, CheckCircle2, Clock, FlaskConical, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { getUniversityDownstreamSuggestions } from "@/lib/university-industry-options";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,6 @@ import {
   COURSE_DURATION_OPTIONS,
   DEGREE_LEVELS,
   DEGREE_PROGRAMMES_BY_LEVEL,
-  deleteUniversityFileBinary,
   ENTITY_TYPES,
   FUNDING_TYPES,
   getAccreditationValidityLabel,
@@ -56,14 +55,11 @@ import {
   parseCsv,
   PLACEMENT_SECTORS,
   PROGRAMME_MODES,
-  readUniversityFileBinary,
   REGISTRATION_AUTHORITIES,
   RESEARCH_FOCUS_AREAS,
   RESEARCH_INDEXING_BODIES,
-  saveUniversityFileBinary,
   STUDENT_FACULTY_RATIO_OPTIONS,
   TOP_RECRUITER_SUGGESTIONS,
-  validateUploadedDocFile,
   type AccreditationStatus,
   type CampusEntry,
   type CourseAcademicEntry,
@@ -515,20 +511,6 @@ export function UniversityInstitutionSection({
   setField: SetFieldFn;
   showError: FieldErrorFn;
 }) {
-  const logoInputRef = useRef<HTMLInputElement>(null);
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!form.institutionLogoFileId) return;
-    let active = true;
-    readUniversityFileBinary(form.institutionLogoFileId).then((url) => {
-      if (active) setLogoPreviewUrl(url);
-    });
-    return () => {
-      active = false;
-    };
-  }, [form.institutionLogoFileId]);
-
   // Filter institution types applicable to selected Entity Type, while preserving any currently selected legacy value
   const applicableInstitutionTypes = INSTITUTION_TYPES.filter(
     (t) =>
@@ -537,32 +519,6 @@ export function UniversityInstitutionSection({
       t.entities.includes(form.entityType) ||
       form.institutionType === t.value
   );
-
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    const err = validateUploadedDocFile(
-      { name: file.name, size: file.size, type: file.type },
-      { maxSizeMb: 2, isImageOnly: true }
-    );
-    if (err) {
-      toast.error(err);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = String(reader.result || "");
-      const fileId = `ulogo-${Date.now()}`;
-      await saveUniversityFileBinary(fileId, dataUrl);
-      if (form.institutionLogoFileId) await deleteUniversityFileBinary(form.institutionLogoFileId);
-      setLogoPreviewUrl(dataUrl);
-      setField("institutionLogoFileId", fileId);
-      setField("institutionLogoFileName", file.name);
-      toast.success("Institution logo uploaded.");
-    };
-    reader.readAsDataURL(file);
-  };
 
   const addCampus = () => {
     const item: CampusEntry = {
@@ -597,60 +553,6 @@ export function UniversityInstitutionSection({
 
   return (
     <div className="space-y-6">
-      {/* Core Institution Identity & Logo */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-background/60 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-slate-950/40">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-muted">
-            {logoPreviewUrl ? (
-              <img src={logoPreviewUrl} alt="Institution Logo" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-xs font-bold text-muted-foreground">LOGO</span>
-            )}
-          </div>
-          <div>
-            <p className="text-xs font-bold text-foreground dark:text-white">Institution Official Logo</p>
-            <p className="text-[11px] text-muted-foreground">
-              {form.institutionLogoFileName || "PNG, JPG, or WebP up to 2 MB (displayed on partner profile)."}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={logoInputRef}
-            type="file"
-            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={handleLogoUpload}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => logoInputRef.current?.click()}
-            className="gap-1.5 rounded-xl text-xs cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {form.institutionLogoFileName ? "Replace Logo" : "Upload Logo"}
-          </Button>
-          {form.institutionLogoFileId && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                if (form.institutionLogoFileId) await deleteUniversityFileBinary(form.institutionLogoFileId);
-                setLogoPreviewUrl(null);
-                setField("institutionLogoFileId", undefined);
-                setField("institutionLogoFileName", undefined);
-              }}
-              className="h-8 text-xs text-rose-600 hover:bg-rose-500/10 cursor-pointer"
-            >
-              Remove
-            </Button>
-          )}
-        </div>
-      </div>
-
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <RegistrationField label="Institution name" required error={showError("institutionName")} htmlFor="u-inst">
           <Input
@@ -1119,9 +1021,6 @@ function AuthorityProgrammeList({
   onChange: (next: NbaProgrammeEntry[]) => void;
   showError: FieldErrorFn;
 }) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const targetIdRef = useRef<string | null>(null);
-
   const addEntry = () => {
     const item: NbaProgrammeEntry = {
       id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1138,32 +1037,6 @@ function AuthorityProgrammeList({
 
   const updateEntry = (id: string, patch: Partial<NbaProgrammeEntry>) => {
     onChange(programmes.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = targetIdRef.current;
-    targetIdRef.current = null;
-    e.target.value = "";
-    if (!file || !targetId) return;
-    const err = validateUploadedDocFile({ name: file.name, size: file.size, type: file.type }, { maxSizeMb: 5 });
-    if (err) {
-      toast.error(err);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const id = `${prefix}-${Date.now()}`;
-      await saveUniversityFileBinary(id, String(reader.result || ""));
-      updateEntry(targetId, {
-        certificateFileId: id,
-        certificateFileName: file.name,
-        certificateFileSize: file.size,
-        certificateMimeType: file.type,
-      });
-      toast.success(`Attached "${file.name}".`);
-    };
-    reader.readAsDataURL(file);
   };
 
   return (
@@ -1183,14 +1056,6 @@ function AuthorityProgrammeList({
           <Plus className="h-3.5 w-3.5" /> {buttonLabel}
         </Button>
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".pdf,.png,.jpg,.jpeg,.webp"
-        className="hidden"
-        onChange={handleFileChange}
-      />
 
       {programmes.length === 0 && (
         <p className="text-xs text-muted-foreground">
@@ -1298,29 +1163,6 @@ function AuthorityProgrammeList({
                 />
               </RegistrationField>
             )}
-            <RegistrationField
-              label="Document / Certificate Upload"
-              className={showIntake ? "sm:col-span-2" : "sm:col-span-2 lg:col-span-3"}
-            >
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    targetIdRef.current = prog.id;
-                    fileInputRef.current?.click();
-                  }}
-                  className="gap-1.5 rounded-xl text-xs cursor-pointer"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  {prog.certificateFileName ? "Replace PDF/Image" : "Upload Document"}
-                </Button>
-                {prog.certificateFileName && (
-                  <span className="truncate text-xs text-muted-foreground">{prog.certificateFileName}</span>
-                )}
-              </div>
-            </RegistrationField>
           </div>
         </div>
       ))}
@@ -1339,10 +1181,6 @@ export function UniversityAccreditationSection({
   toggleBody: (body: string) => void;
   showError: FieldErrorFn;
 }) {
-  const naacInputRef = useRef<HTMLInputElement>(null);
-  const ugcInputRef = useRef<HTMLInputElement>(null);
-  const aicteInputRef = useRef<HTMLInputElement>(null);
-
   const activeAuthority: "NAAC" | "NBA" | "UGC" | "AICTE" | "OTHER" =
     form.accreditationAuthorityChoice ||
     ((form.accreditationBodies.find((b) =>
@@ -1368,33 +1206,6 @@ export function UniversityAccreditationSection({
     form.naacRenewalDate || form.accreditationValidTill,
     form.accreditationStatus
   );
-
-  const handleSingleFileUpload = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    prefix: string,
-    idKey: "naacCertificateFileId" | "ugcCertificateFileId" | "aicteCertificateFileId",
-    nameKey: "naacCertificateFileName" | "ugcCertificateFileName" | "aicteCertificateFileName",
-    label: string
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    const err = validateUploadedDocFile({ name: file.name, size: file.size, type: file.type }, { maxSizeMb: 5 });
-    if (err) {
-      toast.error(err);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const id = `${prefix}-${Date.now()}`;
-      await saveUniversityFileBinary(id, String(reader.result || ""));
-      setField(idKey, id);
-      setField(nameKey, file.name);
-      setField("accreditationVerificationStatus", "Pending Review");
-      toast.success(`Attached ${label} "${file.name}".`);
-    };
-    reader.readAsDataURL(file);
-  };
 
   const addOtherAccreditation = () => {
     const item: OtherAccreditationEntry = {
@@ -1683,41 +1494,6 @@ export function UniversityAccreditationSection({
                 onChange={(e) => setField("naacRenewalDate", e.target.value)}
               />
             </RegistrationField>
-
-            <RegistrationField label="NAAC Certificate Upload" className="md:col-span-2">
-              <input
-                ref={naacInputRef}
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp"
-                className="hidden"
-                onChange={(e) =>
-                  handleSingleFileUpload(
-                    e,
-                    "naac",
-                    "naacCertificateFileId",
-                    "naacCertificateFileName",
-                    "NAAC Certificate"
-                  )
-                }
-              />
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => naacInputRef.current?.click()}
-                  className="gap-1.5 rounded-xl text-xs cursor-pointer"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  {form.naacCertificateFileName ? "Replace Certificate" : "Upload NAAC Certificate"}
-                </Button>
-                {form.naacCertificateFileName && (
-                  <span className="text-xs font-medium text-foreground dark:text-white">
-                    {form.naacCertificateFileName}
-                  </span>
-                )}
-              </div>
-            </RegistrationField>
           </div>
         </div>
       )}
@@ -1789,41 +1565,6 @@ export function UniversityAccreditationSection({
                   value={form.stateGovtApproval}
                   onChange={(e) => setField("stateGovtApproval", e.target.value)}
                 />
-              </RegistrationField>
-
-              <RegistrationField label="UGC Recognition Letter Upload" className="md:col-span-2">
-                <input
-                  ref={ugcInputRef}
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp"
-                  className="hidden"
-                  onChange={(e) =>
-                    handleSingleFileUpload(
-                      e,
-                      "ugc",
-                      "ugcCertificateFileId",
-                      "ugcCertificateFileName",
-                      "UGC Recognition Proof"
-                    )
-                  }
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => ugcInputRef.current?.click()}
-                    className="gap-1.5 rounded-xl text-xs cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {form.ugcCertificateFileName ? "Replace UGC Proof" : "Upload UGC Recognition Proof"}
-                  </Button>
-                  {form.ugcCertificateFileName && (
-                    <span className="text-xs font-medium text-foreground dark:text-white">
-                      {form.ugcCertificateFileName}
-                    </span>
-                  )}
-                </div>
               </RegistrationField>
             </div>
           </div>
@@ -1906,41 +1647,6 @@ export function UniversityAccreditationSection({
                   value={form.otherStatutoryApproval}
                   onChange={(e) => setField("otherStatutoryApproval", e.target.value)}
                 />
-              </RegistrationField>
-
-              <RegistrationField label="AICTE EOA / Approval Letter Upload" className="md:col-span-2">
-                <input
-                  ref={aicteInputRef}
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp"
-                  className="hidden"
-                  onChange={(e) =>
-                    handleSingleFileUpload(
-                      e,
-                      "aicte",
-                      "aicteCertificateFileId",
-                      "aicteCertificateFileName",
-                      "AICTE Approval Letter"
-                    )
-                  }
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => aicteInputRef.current?.click()}
-                    className="gap-1.5 rounded-xl text-xs cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {form.aicteCertificateFileName ? "Replace AICTE Letter" : "Upload AICTE Approval Letter"}
-                  </Button>
-                  {form.aicteCertificateFileName && (
-                    <span className="text-xs font-medium text-foreground dark:text-white">
-                      {form.aicteCertificateFileName}
-                    </span>
-                  )}
-                </div>
               </RegistrationField>
             </div>
           </div>

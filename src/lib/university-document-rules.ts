@@ -20,7 +20,7 @@ export function mapUniversityStatusToUi(
   if (!hasUpload) return "Pending Upload";
   if (rawStatus === "Verified") return "Approved";
   if (rawStatus === "Rejected") return "Rejected";
-  if (rawStatus === "Pending Review") return "Under Review";
+  if (rawStatus === "Pending Verification" || rawStatus === "Pending") return "Under Review";
   return "Uploaded";
 }
 
@@ -91,10 +91,10 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
     f.aicteProgrammes.length > 0;
   const hasIso =
     f.accreditationBodies.includes("ISO") ||
-    f.otherAccreditations.some((a) => /iso/i.test(a.bodyName));
+    f.otherAccreditations.some((a) => /iso/i.test(a.agencyName));
   const hasNirf =
     f.accreditationBodies.includes("NIRF") ||
-    f.otherAccreditations.some((a) => /nirf/i.test(a.bodyName));
+    f.otherAccreditations.some((a) => /nirf/i.test(a.agencyName));
 
   const hasSignatory =
     f.contacts.SIGNATORY?.isAuthorizedSignatory === "YES" ||
@@ -102,6 +102,12 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
     f.additionalContacts.some((c) => c.isAuthorizedSignatory === "YES");
 
   const instLabel = f.institutionName.trim() || "your institution";
+  const readableInstType = f.institutionType
+    ? f.institutionType
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    : f.entityType;
   const naacValidity = getValidityMeta(f.naacRenewalDate || f.accreditationValidTill);
   const aicteValidity = getValidityMeta(f.accreditationValidTill);
 
@@ -115,7 +121,7 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
       sourceSection: "Institution Details",
       relatedField: f.institutionRegNumber.trim()
         ? `Reg No: ${f.institutionRegNumber.trim()}${f.registrationAuthority ? ` (${f.registrationAuthority})` : ""}`
-        : f.entityType || f.institutionType || "Institution Entity Type",
+        : readableInstType || "Institution Entity Type",
       category: "Institutional Documents",
       requirementType: "Mandatory",
     }),
@@ -128,10 +134,10 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
         name: "University Establishment / Registration Certificate",
         description: "Formal establishment gazette notification or statutory university registration certificate.",
         whyRequired: isUniversityEntity
-          ? `Required because ${instLabel} is classified as a university / deemed entity (${f.institutionType || f.entityType}).`
+          ? `Required because ${instLabel} is classified as a university / deemed entity (${readableInstType || f.entityType}).`
           : `Requested to substantiate registration number ${f.institutionRegNumber.trim() || "entered"}.`,
         sourceSection: "Institution Details",
-        relatedField: f.institutionType || f.entityType || f.institutionRegNumber,
+        relatedField: readableInstType || f.entityType || f.institutionRegNumber,
         category: "Institutional Documents",
         requirementType: isUniversityEntity ? "Mandatory" : "Conditional",
       })
@@ -144,9 +150,9 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
         id: "University Act / Charter",
         name: "University Act / Charter",
         description: "Parliamentary Act, State Legislature Act, MoE notification, or University Charter.",
-        whyRequired: `Mandatory for ${f.institutionType || f.entityType || "University"} entities to verify statutory degree-awarding powers.`,
+        whyRequired: `Mandatory for ${readableInstType || f.entityType || "University"} entities to verify statutory degree-awarding powers.`,
         sourceSection: "Institution Details",
-        relatedField: `Institution Type: ${f.institutionType || f.entityType}`,
+        relatedField: `Institution Type: ${readableInstType || f.entityType}`,
         category: "Institutional Documents",
         requirementType: "Mandatory",
       })
@@ -215,6 +221,19 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
     );
   }
 
+  institutionalItems.push(
+    makeReq({
+      id: "Institution Official Logo",
+      name: "Institution Official Logo",
+      description: "High-resolution institutional emblem or logo (PNG, JPG, WebP) displayed on your partner profile.",
+      whyRequired: "Optional branding asset for your university profile.",
+      sourceSection: "Institution Details",
+      relatedField: f.institutionName.trim() || "Profile Branding",
+      category: "Institutional Documents",
+      requirementType: "Optional",
+    })
+  );
+
   // ── Group 2: Accreditation & Regulatory Documents ─────────────────────
   const accreditationItems: DynamicDocumentRequirement[] = [];
 
@@ -269,7 +288,7 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
         sourceSection: "Accreditation & Approvals",
         relatedField:
           f.nbaProgrammes.length > 0
-            ? f.nbaProgrammes.map((p) => p.programmeName || p.tier).filter(Boolean).slice(0, 3).join(", ") || "NBA Programmes"
+            ? f.nbaProgrammes.map((p) => p.programmeName || p.degree).filter(Boolean).slice(0, 3).join(", ") || "NBA Programmes"
             : "NBA Accreditation",
         category: "Accreditation & Regulatory Documents",
         requirementType: "Mandatory",
@@ -403,7 +422,7 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
   }
 
   if (
-    f.researchFocusAreas.length > 0 ||
+    (f.researchFocusAreas?.length ?? 0) > 0 ||
     Number(f.researchPublicationsCount || 0) > 0 ||
     Number(f.patentsFiledCount || 0) > 0 ||
     /research/i.test(f.primaryIndustry) ||
@@ -415,7 +434,7 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
         name: "Research Output & Innovation Summary",
         description: "Publication index summary, patent filings, or Centre of Excellence research brief.",
         whyRequired: "Requested because research metrics, R&D focus, or industry projects were selected.",
-        sourceSection: f.researchFocusAreas.length > 0 || f.researchPublicationsCount ? "Academic & Performance" : "Industry & Objectives",
+        sourceSection: (f.researchFocusAreas?.length ?? 0) > 0 || f.researchPublicationsCount ? "Academic & Performance" : "Industry & Objectives",
         relatedField: [
           f.researchPublicationsCount ? `Publications: ${f.researchPublicationsCount}` : "",
           f.patentsFiledCount ? `Patents: ${f.patentsFiledCount}` : "",
@@ -482,6 +501,29 @@ export function buildUniversityDocumentGroups(f: UniversityFormState): Universit
         relatedField: f.existingCollaborations.trim() || `${f.industryCollaborationsCount} industry MoUs`,
         category: "Academic & Performance Documents",
         requirementType: "Conditional",
+      })
+    );
+  }
+
+  const filledUniSkills = Array.from(
+    new Set([
+      ...(f.industrySpecializations ?? []).filter((s) => s !== "Other"),
+      ...(f.customIndustrySpecialization?.trim() ? [f.customIndustrySpecialization.trim()] : []),
+    ])
+  );
+  if (filledUniSkills.length > 0 || Boolean(f.industryDomain.trim())) {
+    academicItems.push(
+      makeReq({
+        id: "Domain & Skill Readiness Proof",
+        name: "Domain, Specialization & Curriculum Skill Proof",
+        description: "Course syllabus, lab capability sheet, or faculty specialization credential supporting your filled domain skills.",
+        whyRequired: `Substantiates filled specializations (${filledUniSkills.slice(0, 4).join(", ") || f.industryDomain}).`,
+        sourceSection: "Industry Hierarchy",
+        relatedField:
+          [f.industryDomain, ...filledUniSkills.slice(0, 4)].filter(Boolean).join(" · ") ||
+          "Academic Domain & Skills",
+        category: "Academic & Performance Documents",
+        requirementType: filledUniSkills.length > 0 ? "Mandatory" : "Conditional",
       })
     );
   }

@@ -54,6 +54,7 @@ import {
   RegistrationStepCard, RegistrationSuccessView,
 } from "./registration-shared";
 import { DeclarationsPanel } from "./shared/declarations-panel";
+import { DocumentVerificationOverview, type DocumentFilterKey } from "./shared/document-verification-overview";
 import { COUNTRIES_LIST, CountryFlag, findCountryByName } from "./university/country-flag";
 import { inferSlotKeyFromComplianceDoc, uploadPortalDocumentVersion } from "@/lib/compliance-doc-versions";
 
@@ -111,6 +112,7 @@ export function PartnerRegistrationScreen({
     loadPartnerDraft(effectiveDraftKey, effectiveModel)
   );
   const [dirtySteps, setDirtySteps] = useState<Record<string, boolean>>({});
+  const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
   const [submittedResult, setSubmittedResult] = useState<{ applicationNo: string; score: number; grade: string } | null>(null);
 
   const navIdx = Math.max(0, PARTNER_NAV_ORDER.indexOf(normalizedSection));
@@ -1126,41 +1128,145 @@ export function PartnerRegistrationScreen({
         />
       )}
 
-      {currentMeta.stepId === "documents" && (
-        <div className="space-y-6">
-          <PartnerDocumentsView
-            modelLabel={modelLabel}
-            requirements={partnerDocRequirements}
-            form={form}
-            errorBanner={showError("documents")}
-            uploadErrorSummary={partnerUploadErrorSummary}
-            onToggleReady={(docId) => toggleArrayField("documents", docId)}
-            onUploadComplete={handleUploadComplete}
-            onRemoveUpload={handleRemoveUpload}
-          />
+      {currentMeta.stepId === "documents" && (() => {
+        const nextPendingPartnerReq = partnerDocRequirements.find(
+          (r) =>
+            r.applicable &&
+            (!form.uploadedDocs[r.id] || form.uploadedDocs[r.id]?.status === "Rejected")
+        );
+        const quickInputId = nextPendingPartnerReq
+          ? `ptn-doc-input-${nextPendingPartnerReq.id.replace(/[^a-z0-9]/gi, "-")}`
+          : undefined;
 
-          <div className="space-y-4 border-t border-border/60 pt-5 dark:border-white/10">
-            <RegistrationGroupLabel>Declarations &amp; Consent</RegistrationGroupLabel>
-            <RegistrationField label="Authorized signatory full name (optional)" htmlFor="p-signatory">
-              <Input
-                id="p-signatory"
-                className={regInputCls}
-                placeholder={form.applicantName || "e.g. Rajesh Kumar"}
-                value={form.authorizedSignatoryName}
-                onChange={(e) => setField("authorizedSignatoryName", e.target.value)}
-              />
-            </RegistrationField>
-            <DeclarationsPanel
+        const filteredPartnerGroups = partnerDocGroups
+          .map((group) => ({
+            ...group,
+            items: group.items.filter((req) => {
+              if (docFilter === "all") return true;
+              const doc = form.uploadedDocs[req.id];
+              const hasValidUpload = Boolean(doc && doc.status !== "Rejected");
+              const isRejected = doc?.status === "Rejected";
+              if (docFilter === "uploaded") return hasValidUpload;
+              if (docFilter === "mandatory") return req.applicable && req.requirementType === "Mandatory";
+              if (partnerDocStats.rejectedCount > 0) return isRejected;
+              return req.applicable && req.requirementType === "Mandatory" && !hasValidUpload;
+            }),
+          }))
+          .filter((group) => group.items.length > 0);
+
+        return (
+          <div className="space-y-5">
+            <DocumentVerificationOverview
               accent="cyan"
-              items={partnerDeclarationItems}
-              accepted={form.declaration}
-              onChangeAccepted={(v) => setField("declaration", v)}
-              error={showError("declaration")}
-              masterLabel={`I accept all 5 declarations above and agree to JOBSONN's partner onboarding terms for ${form.businessName.trim() || "my organisation"}.`}
+              portalBadge={modelLabel}
+              sectionLabel="PARTNER DOCUMENTS & VERIFICATION"
+              title="Documents & Verification"
+              subtitle={`Upload credentials matched to ${form.businessName.trim() || "your organisation"} and your filled skills & track.`}
+              mandatorySatisfied={partnerDocStats.mandatorySatisfied}
+              mandatoryTotal={partnerDocStats.mandatoryTotal}
+              uploadedCount={partnerDocStats.uploadedTotal}
+              applicableTotal={partnerDocStats.applicableTotal}
+              rejectedCount={partnerDocStats.rejectedCount}
+              activeFilter={docFilter}
+              onSelectFilter={setDocFilter}
+              onQuickUpload={
+                quickInputId
+                  ? () => (document.getElementById(quickInputId) as HTMLInputElement | null)?.click()
+                  : undefined
+              }
+              quickUploadLabel={
+                nextPendingPartnerReq?.requirementType === "Mandatory"
+                  ? "Upload Mandatory File"
+                  : "Upload Document"
+              }
             />
+
+            {(showError("documents") || partnerUploadErrorSummary.length > 0) && (
+              <div role="alert" className="space-y-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+                {showError("documents") && <p className="font-semibold">{errors.documents}</p>}
+                {partnerUploadErrorSummary.length > 0 && (
+                  <ul className="list-disc pl-4 text-[11px]">
+                    {partnerUploadErrorSummary.slice(0, 4).map((msg) => (
+                      <li key={msg}>{msg}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {filteredPartnerGroups.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-card px-5 py-6 text-xs text-muted-foreground dark:border-white/10">
+                <span>No documents currently match this filter.</span>
+                <button
+                  type="button"
+                  onClick={() => setDocFilter("all")}
+                  className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+                >
+                  Show all documents
+                </button>
+              </div>
+            )}
+
+            {filteredPartnerGroups.map((group) => {
+              const groupUploadedCount = group.items.filter((req) => {
+                const doc = form.uploadedDocs[req.id];
+                return Boolean(doc && doc.status !== "Rejected");
+              }).length;
+
+              return (
+                <div
+                  key={group.category}
+                  className="space-y-3 rounded-2xl border border-border bg-card p-5 dark:border-white/10"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <RegistrationGroupLabel>{group.category}</RegistrationGroupLabel>
+                    <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-semibold text-foreground dark:border-white/10 dark:text-slate-200">
+                      {groupUploadedCount}/{group.items.length} Uploaded
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {group.items.map((req) => (
+                      <PartnerDocumentRow
+                        key={req.id}
+                        docName={req.id}
+                        requirement={req}
+                        optional={req.requirementType !== "Mandatory"}
+                        markedReady={form.documents.includes(req.id)}
+                        uploadedDoc={form.uploadedDocs[req.id]}
+                        uploadInputId={`ptn-doc-input-${req.id.replace(/[^a-z0-9]/gi, "-")}`}
+                        error={showError(`docreq-${req.id}`)}
+                        onToggleReady={() => toggleArrayField("documents", req.id)}
+                        onUploadComplete={(meta) => handleUploadComplete(req.id, meta)}
+                        onRemoveUpload={() => handleRemoveUpload(req.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="space-y-4">
+              <RegistrationField label="Authorized signatory full name (optional)" htmlFor="p-signatory">
+                <Input
+                  id="p-signatory"
+                  className={regInputCls}
+                  placeholder={form.applicantName || "e.g. Rajesh Kumar"}
+                  value={form.authorizedSignatoryName}
+                  onChange={(e) => setField("authorizedSignatoryName", e.target.value)}
+                />
+              </RegistrationField>
+              <DeclarationsPanel
+                accent="cyan"
+                items={partnerDeclarationItems}
+                accepted={form.declaration}
+                onChangeAccepted={(v) => setField("declaration", v)}
+                error={showError("declaration")}
+                masterLabel={`I accept all 5 declarations above and agree to JOBSONN's partner onboarding terms for ${form.businessName.trim() || "my organisation"}.`}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {currentMeta.stepId === "review" && (
         <div className="space-y-4">
