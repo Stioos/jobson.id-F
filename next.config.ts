@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
     turbopackLazyDynamicImports: true,
+    agentUpgrade: "security",
   },
   // Security headers
   async headers() {

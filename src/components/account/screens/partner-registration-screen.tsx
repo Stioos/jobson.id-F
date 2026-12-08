@@ -26,13 +26,13 @@ import {
   type DynamicDocumentRequirement,
 } from "@/lib/partner-document-rules";
 import {
-  ANNUAL_TURNOVER_OPTIONS, BUSINESS_TYPES, CANDIDATES_IMPACTED_OPTIONS,
-  COMMERCIAL_MODEL_OPTIONS, COMMON_CITY_SUGGESTIONS, DOMAIN_EXPERIENCE_YEARS_OPTIONS,
-  EMPLOYEE_SIZE_OPTIONS, EXCLUSIVITY_OPTIONS, EXPERIENCE_AREAS,
+  ANNUAL_TURNOVER_OPTIONS, BUSINESS_TYPES,
+  COMMERCIAL_MODEL_OPTIONS, COMMON_CITY_SUGGESTIONS,
+  EMPLOYEE_SIZE_OPTIONS, EXCLUSIVITY_OPTIONS,
   FUNDING_SOURCE_OPTIONS, HEARD_ABOUT_OPTIONS,
   INDUSTRY_VERTICAL_OPTIONS, INITIAL_PARTNER_FORM, INVESTMENT_OPTIONS, LANGUAGE_OPTIONS,
   LAUNCH_TIMELINE_OPTIONS, LOCAL_OFFICE_STATUS_OPTIONS, MARKETING_OPTIONS,
-  OWNERSHIP_OPTIONS, PARTNER_DESIGNATION_OPTIONS,
+  OTHER_EXPERIENCE_CATEGORY, OWNERSHIP_OPTIONS, PARTNER_DESIGNATION_OPTIONS,
   PARTNER_DRAFT_KEY, PARTNER_MODEL_OPTIONS, PARTNER_NAV_ORDER, TARGET_MARKET_CATEGORIES,
   TERRITORY_SCOPE_OPTIONS, YEARS_IN_BUSINESS_OPTIONS,
   computePartnerCompletion, computePartnerScore, formatInvestmentLabel,
@@ -42,7 +42,9 @@ import {
 } from "@/lib/partner-registration";
 import { COUNTRY_CODES } from "@/lib/university-registration";
 import { SearchableCombobox } from "./education/searchable-combobox";
-import { IndustrySuggestionBanner, MultiTagCombobox, PartnerDocumentRow } from "./partner/partner-helpers";
+import { IndustrySuggestionBanner, MultiTagCombobox } from "./partner/partner-helpers";
+import { PartnerDocumentsView } from "./partner/partner-documents-view";
+import { PartnerExperienceStep } from "./partner/partner-experience-step";
 import { PartnerIndustryStep } from "./partner/partner-industry-step";
 import { PartnerModelFields, type PartnerArrayFieldKey } from "./partner/partner-model-fields";
 import {
@@ -54,35 +56,66 @@ import {
 import { DeclarationsPanel } from "./shared/declarations-panel";
 import { DocumentVerificationOverview, type DocumentFilterKey } from "./shared/document-verification-overview";
 import { COUNTRIES_LIST, CountryFlag, findCountryByName } from "./university/country-flag";
+import { inferSlotKeyFromComplianceDoc, uploadPortalDocumentVersion } from "@/lib/compliance-doc-versions";
+
+export type RecruiterSectionNavId =
+  | "recruiter-basic"
+  | "recruiter-profile"
+  | "recruiter-financial"
+  | "recruiter-territory"
+  | "recruiter-experience"
+  | "recruiter-specific"
+  | "recruiter-industry"
+  | "recruiter-documents"
+  | "recruiter-review";
+
+export const RECRUITER_DRAFT_KEY = "jobsonn_recruiter_reg_v1";
 
 export type { PartnerRegModel, PartnerSectionNavId };
 
 type PartnerArrayKey = PartnerArrayFieldKey;
 
-function loadPartnerDraft(): PartnerFormState {
-  if (typeof window === "undefined") return INITIAL_PARTNER_FORM;
+function loadPartnerDraft(storageKey: string = PARTNER_DRAFT_KEY, forcedModel?: PartnerRegModel): PartnerFormState {
+  const applyModel = (state: PartnerFormState): PartnerFormState =>
+    forcedModel ? { ...state, model: forcedModel } : state;
+  if (typeof window === "undefined") return applyModel(INITIAL_PARTNER_FORM);
   try {
-    const raw = window.localStorage.getItem(PARTNER_DRAFT_KEY);
-    if (!raw) return INITIAL_PARTNER_FORM;
-    return hydratePartnerForm(JSON.parse(raw) as Partial<PartnerFormState>);
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return applyModel(INITIAL_PARTNER_FORM);
+    return applyModel(hydratePartnerForm(JSON.parse(raw) as Partial<PartnerFormState>));
   } catch {
-    return INITIAL_PARTNER_FORM;
+    return applyModel(INITIAL_PARTNER_FORM);
   }
 }
 
 export function PartnerRegistrationScreen({
   activeSection = "partner-basic",
+  navPrefix,
+  forcedModel,
+  draftStorageKey,
   onNavigate,
 }: {
-  activeSection?: PartnerSectionNavId;
+  activeSection?: PartnerSectionNavId | RecruiterSectionNavId;
+  navPrefix?: "partner" | "recruiter";
+  forcedModel?: PartnerRegModel;
+  draftStorageKey?: string;
   onNavigate?: (sectionId: string) => void;
 }) {
-  const [form, setForm] = useState<PartnerFormState>(() => loadPartnerDraft());
+  const effectivePrefix: "partner" | "recruiter" =
+    navPrefix ?? (activeSection.startsWith("recruiter-") ? "recruiter" : "partner");
+  const effectiveModel = forcedModel ?? (effectivePrefix === "recruiter" ? "RECRUITMENT" : undefined);
+  const effectiveDraftKey =
+    draftStorageKey ?? (effectivePrefix === "recruiter" ? RECRUITER_DRAFT_KEY : PARTNER_DRAFT_KEY);
+  const normalizedSection = activeSection.replace(/^recruiter-/, "partner-") as PartnerSectionNavId;
+
+  const [form, setForm] = useState<PartnerFormState>(() =>
+    loadPartnerDraft(effectiveDraftKey, effectiveModel)
+  );
   const [dirtySteps, setDirtySteps] = useState<Record<string, boolean>>({});
   const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
   const [submittedResult, setSubmittedResult] = useState<{ applicationNo: string; score: number; grade: string } | null>(null);
 
-  const navIdx = Math.max(0, PARTNER_NAV_ORDER.indexOf(activeSection));
+  const navIdx = Math.max(0, PARTNER_NAV_ORDER.indexOf(normalizedSection));
   const currentMeta = resolvePartnerStepMeta(PARTNER_NAV_ORDER[navIdx], form.model);
   const trackMeta = resolvePartnerStepMeta("partner-specific", form.model);
   const errors = useMemo(() => validatePartnerStep(currentMeta.stepId, form), [currentMeta.stepId, form]);
@@ -93,12 +126,13 @@ export function PartnerRegistrationScreen({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(PARTNER_DRAFT_KEY, JSON.stringify(form));
+      window.localStorage.setItem(effectiveDraftKey, JSON.stringify(form));
       window.dispatchEvent(new Event("partner-registration-updated"));
+      window.dispatchEvent(new Event("recruiter-registration-updated"));
     } catch {
       // ignore quota failures
     }
-  }, [form]);
+  }, [effectiveDraftKey, form]);
 
   const markStepDirty = (stepId: string = currentMeta.stepId) => {
     setDirtySteps((prev) => (prev[stepId] ? prev : { ...prev, [stepId]: true }));
@@ -144,12 +178,22 @@ export function PartnerRegistrationScreen({
     markStepDirty();
   };
 
-  const handleUploadComplete = (docName: string, meta: UploadedPartnerDoc) => {
+  const handleUploadComplete = (docName: string, meta: UploadedPartnerDoc, file?: File) => {
     setForm((prev) => ({
       ...prev,
       uploadedDocs: { ...prev.uploadedDocs, [docName]: meta },
       documents: prev.documents.includes(docName) ? prev.documents : [...prev.documents, docName],
     }));
+    if (file) {
+      const slotKey = inferSlotKeyFromComplianceDoc({ name: docName, type: docName });
+      if (slotKey) {
+        uploadPortalDocumentVersion({
+          slotKey,
+          file,
+          uploadedFrom: effectivePrefix === "recruiter" ? "Recruiter Portal" : "Partner Application",
+        });
+      }
+    }
     markStepDirty();
   };
 
@@ -271,7 +315,11 @@ export function PartnerRegistrationScreen({
   };
 
   const goToNav = (targetNav: PartnerSectionNavId) => {
-    onNavigate?.(targetNav);
+    const mapped =
+      effectivePrefix === "recruiter"
+        ? targetNav.replace(/^partner-/, "recruiter-")
+        : targetNav;
+    onNavigate?.(mapped);
   };
 
   const scrollToFirstAlert = () => {
@@ -307,23 +355,34 @@ export function PartnerRegistrationScreen({
 
   const handleSaveDraft = () => {
     try {
-      window.localStorage.setItem(PARTNER_DRAFT_KEY, JSON.stringify(form));
+      window.localStorage.setItem(effectiveDraftKey, JSON.stringify(form));
     } catch {
       // ignore
     }
-    toast.success("Partner registration draft saved locally.");
+    toast.success(
+      effectivePrefix === "recruiter"
+        ? "Recruiter registration draft saved locally."
+        : "Partner registration draft saved locally."
+    );
   };
 
   const handleReset = () => {
-    setForm(INITIAL_PARTNER_FORM);
+    const initialState: PartnerFormState = effectiveModel
+      ? { ...INITIAL_PARTNER_FORM, model: effectiveModel }
+      : INITIAL_PARTNER_FORM;
+    setForm(initialState);
     setDirtySteps({});
     try {
-      window.localStorage.removeItem(PARTNER_DRAFT_KEY);
+      window.localStorage.removeItem(effectiveDraftKey);
     } catch {
       // ignore
     }
     goToNav("partner-basic");
-    toast.info("Partner registration form reset.");
+    toast.info(
+      effectivePrefix === "recruiter"
+        ? "Recruiter registration form reset."
+        : "Partner registration form reset."
+    );
   };
 
   const handleSubmit = () => {
@@ -338,9 +397,11 @@ export function PartnerRegistrationScreen({
       }
     }
     const { score, grade } = computePartnerScore(form);
-    const applicationNo = `JN-PTN-${Math.floor(100000 + Math.random() * 900000)}`;
+    const applicationNo = `${effectivePrefix === "recruiter" ? "JN-REC-" : "JN-PTN-"}${Math.floor(100000 + Math.random() * 900000)}`;
     setSubmittedResult({ applicationNo, score, grade });
-    toast.success(`Partner application ${applicationNo} submitted!`);
+    toast.success(
+      `${effectivePrefix === "recruiter" ? "Recruiter" : "Partner"} application ${applicationNo} submitted!`
+    );
   };
 
   if (submittedResult) {
@@ -349,7 +410,7 @@ export function PartnerRegistrationScreen({
         applicationNo={submittedResult.applicationNo}
         score={submittedResult.score}
         scoreGrade={submittedResult.grade}
-        portalLabel="Partner Portal"
+        portalLabel={effectivePrefix === "recruiter" ? "Recruiter Portal" : "Partner Portal"}
         accent="cyan"
         onEditAgain={() => setSubmittedResult(null)}
         onSwitchPortal={() => onNavigate?.("account-type")}
@@ -447,33 +508,34 @@ export function PartnerRegistrationScreen({
           {/* 1. Partnership Track + inline required setup */}
           <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground dark:text-white">1. Partnership Track</h3>
-                <p className="text-xs text-muted-foreground">Select the model that fits your organisation; required track fields appear below.</p>
+              <h3 className="text-sm font-semibold text-foreground dark:text-white">
+                {effectiveModel ? `1. ${modelLabel} Track` : "1. Partnership Track"}
+              </h3>
+            </div>
+            {!effectiveModel && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {PARTNER_MODEL_OPTIONS.map((opt) => {
+                  const selected = form.model === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => handleSelectModel(opt.value)}
+                      className={cn(
+                        "rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+                        selected
+                          ? "border-cyan-500/60 bg-cyan-500/10 text-foreground dark:text-white"
+                          : "border-border bg-background/70 text-muted-foreground hover:border-cyan-500/30 dark:border-white/10 dark:bg-slate-950/40"
+                      )}
+                    >
+                      <p className="text-xs sm:text-sm font-semibold text-foreground dark:text-slate-100">{opt.label}</p>
+                      <p className="text-[11px] text-muted-foreground">{opt.shortDesc}</p>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {PARTNER_MODEL_OPTIONS.map((opt) => {
-                const selected = form.model === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleSelectModel(opt.value)}
-                    className={cn(
-                      "rounded-xl border px-3.5 py-2.5 text-left transition-colors",
-                      selected
-                        ? "border-cyan-500/60 bg-cyan-500/10 text-foreground dark:text-white"
-                        : "border-border bg-background/70 text-muted-foreground hover:border-cyan-500/30 dark:border-white/10 dark:bg-slate-950/40"
-                    )}
-                  >
-                    <p className="text-xs sm:text-sm font-semibold text-foreground dark:text-slate-100">{opt.label}</p>
-                    <p className="text-[11px] text-muted-foreground">{opt.shortDesc}</p>
-                  </button>
-                );
-              })}
-            </div>
+            )}
 
             <PartnerModelFields
               form={form}
@@ -488,10 +550,7 @@ export function PartnerRegistrationScreen({
 
           {/* 2. Applicant & Organisation Identity */}
           <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground dark:text-white">2. Applicant &amp; Organisation Identity</h3>
-              <p className="text-xs text-muted-foreground">Primary applicant and legal business details.</p>
-            </div>
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">2. Applicant &amp; Organisation Identity</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RegistrationField label="Applicant full name" required error={showError("applicantName")} htmlFor="p-applicant">
                 <Input id="p-applicant" className={regInputCls} placeholder="e.g. Rajesh Kumar" value={form.applicantName} onChange={(e) => setField("applicantName", e.target.value)} />
@@ -550,10 +609,7 @@ export function PartnerRegistrationScreen({
 
           {/* 3. Contact Channels */}
           <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground dark:text-white">3. Contact Details</h3>
-              <p className="text-xs text-muted-foreground">Official communication channels for onboarding and verification.</p>
-            </div>
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">3. Contact Details</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RegistrationField label="Email address" required error={showError("email")} htmlFor="p-email">
                 <Input id="p-email" type="email" className={regInputCls} placeholder="you@business.com" value={form.email} onChange={(e) => setField("email", e.target.value)} />
@@ -585,10 +641,7 @@ export function PartnerRegistrationScreen({
 
           {/* 4. Location, Web & Statutory Identifiers */}
           <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground dark:text-white">4. Location, Web Presence &amp; Registration IDs</h3>
-              <p className="text-xs text-muted-foreground">Headquarters location and optional online or tax identifiers.</p>
-            </div>
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">4. Location, Web Presence &amp; Registration IDs</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RegistrationField label="City" required error={showError("city")} htmlFor="p-city">
                 <Input id="p-city" className={regInputCls} placeholder="e.g. Chennai" value={form.city} onChange={(e) => setField("city", e.target.value)} />
@@ -1036,178 +1089,14 @@ export function PartnerRegistrationScreen({
       )}
 
       {currentMeta.stepId === "experience" && (
-        <div className="space-y-6">
-          {industrySuggestions.experienceAreas.filter((a) => !form.experienceAreas.includes(a)).length > 0 && (
-            <IndustrySuggestionBanner
-              contextLabel="Experience"
-              suggestions={industrySuggestions.experienceAreas.filter((a) => !form.experienceAreas.includes(a))}
-              onApply={() => {
-                setField("isNewEntrant", false);
-                setField(
-                  "experienceAreas",
-                  Array.from(new Set([...form.experienceAreas, ...industrySuggestions.experienceAreas]))
-                );
-              }}
-            />
-          )}
-
-          <RegistrationCheckTile
-            checked={form.isNewEntrant}
-            onCheckedChange={(v) => setField("isNewEntrant", v)}
-          >
-            <strong>New Entrant</strong> — Launching a new partner venture without prior domain experience
-          </RegistrationCheckTile>
-
-          <div className="space-y-2.5">
-            <RegistrationGroupLabel>
-              Areas of Experience {!form.isNewEntrant ? "*" : "(Optional for New Entrants)"}
-            </RegistrationGroupLabel>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {EXPERIENCE_AREAS.map((area) => (
-                <RegistrationCheckTile
-                  key={area}
-                  checked={form.experienceAreas.includes(area)}
-                  onCheckedChange={() => toggleArrayField("experienceAreas", area)}
-                >
-                  {area}
-                </RegistrationCheckTile>
-              ))}
-            </div>
-            {showError("experienceAreas") && (
-              <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-                {errors.experienceAreas}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <RegistrationField label="Relevant Domain Experience (optional)">
-              <SearchableCombobox
-                options={DOMAIN_EXPERIENCE_YEARS_OPTIONS}
-                value={form.domainExperienceYears}
-                onChange={(v) => setField("domainExperienceYears", v)}
-                placeholder="Select domain tenure"
-                searchPlaceholder="Search tenure..."
-                showSearchIcon
-              />
-            </RegistrationField>
-            <RegistrationField label="Cumulative Learners / Candidates (optional)">
-              <SearchableCombobox
-                options={CANDIDATES_IMPACTED_OPTIONS}
-                value={form.candidatesImpactedBand}
-                onChange={(v) => setField("candidatesImpactedBand", v)}
-                placeholder="Select historical scale"
-                searchPlaceholder="Search scale..."
-                showSearchIcon
-              />
-            </RegistrationField>
-          </div>
-
-          <div className="space-y-3 rounded-xl border border-border/70 bg-muted/15 p-4 dark:border-white/10 dark:bg-slate-900/35">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <RegistrationGroupLabel>Previous Franchise / Centre Experience</RegistrationGroupLabel>
-              <div className="flex gap-2">
-                {(["YES", "NO"] as const).map((choice) => {
-                  const active =
-                    form.previousFranchiseChoice === choice ||
-                    (!form.previousFranchiseChoice && choice === "YES" && form.operatedFranchiseBefore);
-                  return (
-                    <button
-                      key={choice}
-                      type="button"
-                      onClick={() => {
-                        setField("previousFranchiseChoice", choice);
-                        setField("operatedFranchiseBefore", choice === "YES");
-                      }}
-                      className={cn(
-                        "rounded-full border px-3.5 py-1 text-xs font-medium transition-colors",
-                        active
-                          ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-800 dark:text-cyan-200"
-                          : "border-border bg-background/70 text-muted-foreground hover:border-cyan-500/30 dark:border-white/10"
-                      )}
-                    >
-                      {choice === "YES" ? "Yes" : "No"}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {(form.previousFranchiseChoice === "YES" || form.operatedFranchiseBefore) && (
-              <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-3">
-                <RegistrationField label="Previous franchise / partner brand" required error={showError("previousBrandReference")} htmlFor="p-prev-brand">
-                  <Input
-                    id="p-prev-brand"
-                    className={regInputCls}
-                    placeholder="e.g. NIIT / Aptech / AWS Partner"
-                    value={form.previousBrandReference}
-                    onChange={(e) => setField("previousBrandReference", e.target.value)}
-                  />
-                </RegistrationField>
-                <RegistrationField label="Years operated (optional)" htmlFor="p-prev-yrs">
-                  <Input
-                    id="p-prev-yrs"
-                    className={regInputCls}
-                    placeholder="e.g. 2020–2024 (4 years)"
-                    value={form.previousFranchiseYears}
-                    onChange={(e) => setField("previousFranchiseYears", e.target.value)}
-                  />
-                </RegistrationField>
-                <RegistrationField label="City / location (optional)" htmlFor="p-prev-city">
-                  <Input
-                    id="p-prev-city"
-                    className={regInputCls}
-                    placeholder="e.g. Chennai"
-                    value={form.previousFranchiseCity}
-                    onChange={(e) => setField("previousFranchiseCity", e.target.value)}
-                  />
-                </RegistrationField>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <RegistrationField label="Key Milestones (optional)" htmlFor="p-achievements">
-              <Textarea
-                id="p-achievements"
-                rows={3}
-                className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-                placeholder="Highlight key placement metrics, scale milestones or cohorts delivered..."
-                value={form.notableAchievements}
-                onChange={(e) => setField("notableAchievements", e.target.value)}
-              />
-            </RegistrationField>
-            <RegistrationField label="Awards & Recognition (optional)" htmlFor="p-awards">
-              <Textarea
-                id="p-awards"
-                rows={3}
-                className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-                placeholder="Share industry awards, partner excellence honors or accreditations..."
-                value={form.awardsRecognition}
-                onChange={(e) => setField("awardsRecognition", e.target.value)}
-              />
-            </RegistrationField>
-            <RegistrationField label="Notable Clients (optional)" htmlFor="p-clients">
-              <Textarea
-                id="p-clients"
-                rows={3}
-                className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-                placeholder="List marquee enterprise, university or institutional clients..."
-                value={form.notableClients}
-                onChange={(e) => setField("notableClients", e.target.value)}
-              />
-            </RegistrationField>
-            <RegistrationField label="Previous Partnerships (optional)" htmlFor="p-prev-partnerships">
-              <Textarea
-                id="p-prev-partnerships"
-                rows={3}
-                className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-                placeholder="Describe prior EdTech, OEM, NSDC or corporate alliances..."
-                value={form.previousPartnerships}
-                onChange={(e) => setField("previousPartnerships", e.target.value)}
-              />
-            </RegistrationField>
-          </div>
-        </div>
+        <PartnerExperienceStep
+          form={form}
+          industrySuggestions={industrySuggestions}
+          setField={(k, v) => setField(k, v)}
+          toggleArrayField={(k, v) => toggleArrayField(k, v)}
+          showError={showError}
+          isRecruiter={effectivePrefix === "recruiter"}
+        />
       )}
 
       {(currentMeta.stepId === "centre" ||
@@ -1480,11 +1369,30 @@ export function PartnerRegistrationScreen({
 
           <RegistrationReviewSection title="Experience & Model Details" icon={Star} onEdit={() => goToNav("partner-specific")}>
             <RegistrationReviewRow label="Experience areas">
-              {form.isNewEntrant ? "New Entrant (No prior experience claimed)" : form.experienceAreas.join(", ") || "—"}
+              {form.isNewEntrant
+                ? "New Entrant (No prior experience claimed)"
+                : form.experienceAreas
+                    .map((area) => {
+                      const label =
+                        area === OTHER_EXPERIENCE_CATEGORY && form.customExperienceArea.trim()
+                          ? `Other (${form.customExperienceArea.trim()})`
+                          : area;
+                      const detail = form.domainExperienceDetails?.[area];
+                      const meta = [
+                        detail?.years?.trim() ? `${detail.years.trim()} yrs` : "",
+                        detail?.level || "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return meta ? `${label} (${meta})` : label;
+                    })
+                    .join(", ") || "—"}
             </RegistrationReviewRow>
-            {(form.domainExperienceYears || form.candidatesImpactedBand) && (
+            {(form.domainExperienceYears || form.overallExperienceLevel || form.candidatesImpactedBand) && (
               <RegistrationReviewRow label="Track record">
-                {[form.domainExperienceYears, form.candidatesImpactedBand].filter(Boolean).join(" · ")}
+                {[form.domainExperienceYears, form.overallExperienceLevel, form.candidatesImpactedBand]
+                  .filter(Boolean)
+                  .join(" · ")}
               </RegistrationReviewRow>
             )}
             {form.model === "CENTRE" && (
