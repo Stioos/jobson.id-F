@@ -214,7 +214,7 @@ export function RecruiterDedupCenter() {
                     {g.candidates.map((c) => (
                       <div key={c.id} className="rounded-lg border p-3">
                         <div className="flex items-start gap-2.5">
-                          <AvatarLogo name={c.name} color={c.avatarColor} className="h-9 w-9" />
+                          <AvatarLogo text={c.name} className="h-9 w-9" />
                           <div className="min-w-0 flex-1">
                             <p className="font-medium text-sm truncate">{c.name}</p>
                             <p className="text-xs text-muted-foreground truncate flex items-center gap-1"><Mail className="h-3 w-3" /> {c.email}</p>
@@ -274,7 +274,7 @@ export function RecruiterDedupCenter() {
                   {mergeGroup.candidates.map((c) => (
                     <label key={c.id} className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer ${selectedMaster === c.id ? "border-brand bg-brand/5" : ""}`}>
                       <input type="radio" name="master" checked={selectedMaster === c.id} onChange={() => setSelectedMaster(c.id)} className="accent-emerald-600" />
-                      <AvatarLogo name={c.name} color={c.avatarColor} className="h-8 w-8" />
+                      <AvatarLogo text={c.name} className="h-8 w-8" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{c.name}</p>
                         <p className="text-xs text-muted-foreground truncate">{c.email} · {c.phone}</p>
