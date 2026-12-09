@@ -377,7 +377,6 @@ export function AccountDashboard() {
   const isEmployerPortal = portalChoice === "employer";
   const isRecruiterPortal = portalChoice === "recruiter";
   const isPartnerPortal = portalChoice === "partner";
-  const isRecruiterPortal = portalChoice === "recruiter";
   const isTrainingCentrePortal = portalChoice === "training-admin";
   const isUniversityPortal = portalChoice === "universal" || portalChoice === "university";
 
@@ -1033,6 +1032,11 @@ export function AccountDashboard() {
                         {tcCompletionPct}%
                       </span>
                     )}
+                    {group.title === "Partner Registration" && partnerCompletionPct !== null && (
+                      <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                        {partnerCompletionPct}%
+                      </span>
+                    )}
                   </div>
                   <div className="space-y-0.5">
                     {group.items.map((item) => {
@@ -1238,6 +1242,11 @@ export function AccountDashboard() {
                       {group.title === "Authorized Training Centre" && tcCompletionPct !== null && (
                         <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                           {tcCompletionPct}%
+                        </span>
+                      )}
+                      {group.title === "Partner Registration" && partnerCompletionPct !== null && (
+                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                          {partnerCompletionPct}%
                         </span>
                       )}
                     </div>

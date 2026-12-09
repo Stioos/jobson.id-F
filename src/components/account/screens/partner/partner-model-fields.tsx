@@ -122,7 +122,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("centreOwnership", v)}
                 placeholder="Select ownership type"
                 searchPlaceholder="Search ownership..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Centre address" required error={showError("centreAddress")} htmlFor={`p-caddr-${variant}`} className="md:col-span-2">
@@ -150,7 +149,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("centreReadiness", v)}
                     placeholder="Select readiness status"
                     searchPlaceholder="Search status..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Preferred inspection availability (optional)" htmlFor="p-inspect-date">
@@ -228,7 +226,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("expectedMonthlyRevenue", v)}
                 placeholder="Select monthly delivery capacity"
                 searchPlaceholder="Search capacity..."
-                showSearchIcon
               />
             </RegistrationField>
             {isFull && (
@@ -240,7 +237,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceDeliveryModel", v)}
                     placeholder="Select engagement model"
                     searchPlaceholder="Search model..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="SLA & support coverage window (optional)">
@@ -250,7 +246,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceSlaWindow", v)}
                     placeholder="Select support SLA window"
                     searchPlaceholder="Search SLA..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Client coverage segment (optional)">
@@ -260,7 +255,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceClientCoverage", v)}
                     placeholder="Select client coverage"
                     searchPlaceholder="Search client coverage..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </>
@@ -315,7 +309,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("techPartnerTier", v)}
                     placeholder="Select OEM tier"
                     searchPlaceholder="Search tier..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Certified engineers on bench (optional)" error={showError("certifiedEngineersCount")} htmlFor="p-cert-eng">
@@ -336,7 +329,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("techSupportModel", v)}
                     placeholder="Select technical support model"
                     searchPlaceholder="Search support model..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </div>
@@ -391,7 +383,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("aiDeploymentPreference", v)}
                     placeholder="Select deployment mode"
                     searchPlaceholder="Search deployment mode..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Sample POC / GitHub / case study URL (optional)" error={showError("aiPortfolioUrl")} htmlFor="p-ai-url">
@@ -454,7 +445,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("recruiterTeamSize", v)}
                 placeholder="Select recruiter team size"
                 searchPlaceholder="Search team size..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Annual placements" required error={showError("annualPlacements")} htmlFor={`p-rc-placed-${variant}`}>
@@ -464,7 +454,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("annualPlacements", v)}
                 placeholder="Select annual placements"
                 searchPlaceholder="Search annual volume..."
-                showSearchIcon
               />
             </RegistrationField>
             {isFull && (
@@ -476,7 +465,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("avgTimeToFill", v)}
                     placeholder="Select average turnaround"
                     searchPlaceholder="Search timeframe..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="ATS / hiring platform used (optional)">
@@ -486,7 +474,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("atsPlatformUsed", v)}
                     placeholder="Select ATS / CRM tool"
                     searchPlaceholder="Search ATS..."
-                    showSearchIcon
                     allowManualEntry
                     manualEntryPlaceholder="Enter custom ATS"
                   />
@@ -498,7 +485,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("employerNetworkSize", v)}
                     placeholder="Select employer network scale"
                     searchPlaceholder="Search employer scale..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </>
