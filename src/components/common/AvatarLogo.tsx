@@ -6,13 +6,22 @@ import { initials } from "@/lib/format";
 
 export function AvatarLogo({
   text,
+  name,
   size = "md",
   className,
+  color: customColor,
+  subtitle,
+  style,
 }: {
-  text: string;
+  text?: string;
+  name?: string;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;
+  color?: string;
+  subtitle?: string;
+  style?: React.CSSProperties;
 }) {
+  const displayText = (text ?? name ?? "").toString();
   const sizes: Record<string, string> = {
     xs: "h-6 w-6 text-[10px]",
     sm: "h-8 w-8 text-xs",
@@ -31,18 +40,38 @@ export function AvatarLogo({
     "bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/20",
   ];
   let hash = 0;
-  for (let i = 0; i < text.length; i++) hash = text.charCodeAt(i) + ((hash << 5) - hash);
-  const color = colors[Math.abs(hash) % colors.length];
+  for (let i = 0; i < displayText.length; i++) {
+    hash = displayText.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const defaultColor = colors[Math.abs(hash) % colors.length];
+
+  const isCssColor =
+    customColor &&
+    (customColor.startsWith("#") ||
+      customColor.startsWith("oklch") ||
+      customColor.startsWith("rgb") ||
+      customColor.startsWith("hsl"));
+
+  const mergedStyle: React.CSSProperties = isCssColor
+    ? { backgroundColor: customColor, color: "#ffffff", borderColor: "transparent", ...style }
+    : { ...style };
+
+  const content = displayText
+    ? initials(displayText) || displayText.slice(0, 2).toUpperCase()
+    : "?";
+
   return (
     <span
+      title={subtitle}
+      style={mergedStyle}
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-lg border font-semibold",
         sizes[size],
-        color,
+        !isCssColor && (customColor || defaultColor),
         className
       )}
     >
-      {initials(text) || text.slice(0, 2).toUpperCase()}
+      {content}
     </span>
   );
 }

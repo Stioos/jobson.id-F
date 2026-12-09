@@ -68,10 +68,10 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //Dashboard—LEAF(nosub-itemsdirectlink),
           { key: "overview", label: "Dashboard", icon: "LayoutDashboard" },
           //Tasks—LEAF(directlinkwithoutsub-sidebarforCandidateportal),
-          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6" },
+          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6", hidden: true },
           //Profile—NEWMAIN(profile-relatedpagesmovedherefromDashboard),
           {
-            key: "profile-grp", label: "Profile", icon: "User", children: [
+            key: "profile-grp", label: "Profile", icon: "User", hidden: true, children: [
               { key: "profile", label: "My Profile", icon: "User" },
               { key: "profile-preview", label: "Profile Preview", icon: "Eye" },
               { key: "profile-analytics", label: "Profile Analytics", icon: "BarChart3" },
@@ -148,7 +148,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
             ],
           },
           {
-            key: "support-grp", label: "Support", icon: "HelpCircle", children: [
+            key: "support-grp", label: "Support", icon: "HelpCircle", hidden: true, children: [
               { key: "support-hub", label: "Help Center", icon: "LifeBuoy" },
               { key: "recruiter-reviews", label: "Recruiter Reviews", icon: "Star" },
               { key: "support", label: "Support (Legacy)", icon: "HelpCircle" },
@@ -185,7 +185,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //Dashboard—LEAF(nosub-itemsdirectlink),
           { key: "overview", label: "Dashboard", icon: "LayoutDashboard" },
           //Tasks—LEAF(directlinkwithoutsub-sidebarforEmployerportal),
-          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6" },
+          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6", hidden: true },
           {
             key: "hiring", label: "Hiring", icon: "Briefcase", children: [
               { key: "jobs", label: "Jobs", icon: "Briefcase" },
@@ -267,7 +267,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
             ],
           },
           {
-            key: "support-grp", label: "Support", icon: "HelpCircle", children: [
+            key: "support-grp", label: "Support", icon: "HelpCircle", hidden: true, children: [
               { key: "support-hub", label: "Help Center", icon: "LifeBuoy" },
               { key: "messages", label: "Messages", icon: "Mail" },
               { key: "whatsapp-sms", label: "WhatsApp / SMS", icon: "MessageCircle" },
@@ -311,7 +311,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //Dashboard—LEAF(nosub-itemsdirectlink),
           { key: "overview", label: "Dashboard", icon: "LayoutDashboard" },
           //Tasks—LEAF(directlinkwithoutsub-sidebarforRecruiterportal),
-          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6" },
+          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6", hidden: true },
           {
             key: "overview-grp", label: "Analytics & Intel", icon: "Gauge", children: [
               { key: "analytics", label: "Analytics Hub", icon: "Gauge" },
@@ -417,7 +417,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
             ],
           },
           {
-            key: "support-grp", label: "Support", icon: "HelpCircle", children: [
+            key: "support-grp", label: "Support", icon: "HelpCircle", hidden: true, children: [
               { key: "support-hub", label: "Help Center", icon: "LifeBuoy" },
               { key: "inbox", label: "Candidate Inbox", icon: "Inbox" },
               { key: "support", label: "Legacy Support", icon: "HelpCircle" },
@@ -454,7 +454,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //Dashboard—LEAF(nosub-itemsdirectlink),
           { key: "overview", label: "Dashboard", icon: "LayoutDashboard" },
           //Tasks—LEAF(directlinkwithoutsub-sidebarforTrainingportal),
-          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6" },
+          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6", hidden: true },
           //1.Training(overviewremoved—it'snowtheDashboardleafabove),
           {
             key: "training-ops", label: "Training", icon: "GraduationCap", children: [
@@ -561,7 +561,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //9.Settings(SETTINGS-SUPPORT),
           //10.Support(SETTINGS-SUPPORT),
           {
-            key: "support-grp", label: "Support", icon: "HelpCircle", children: [
+            key: "support-grp", label: "Support", icon: "HelpCircle", hidden: true, children: [
               { key: "support-hub", label: "Help Center", icon: "LifeBuoy" },
               { key: "announcements", label: "Announcements", icon: "Megaphone" },
               { key: "audit-logs", label: "Audit Logs", icon: "ScrollText" },
@@ -932,7 +932,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
           //Dashboard—LEAF(nosub-itemsdirectlink),
           { key: "overview", label: "Dashboard", icon: "LayoutDashboard" },
           //Tasks—LEAF(directlinkwithoutsub-sidebarforCandidateportal),
-          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6" },
+          { key: "tasks", label: "Tasks", icon: "CheckSquare", badge: "6", hidden: true },
           {
             key: "overview-grp", label: "Analytics & Reports", icon: "Gauge", children: [
               { key: "analytics", label: "Analytics Hub", icon: "Gauge" },
@@ -1020,7 +1020,7 @@ export const portalConfigs: Record<Portal, PortalConfig> = {
             ],
           },
           {
-            key: "support-grp", label: "Support", icon: "HelpCircle", children: [
+            key: "support-grp", label: "Support", icon: "HelpCircle", hidden: true, children: [
               { key: "support-hub", label: "Help Center", icon: "LifeBuoy" },
               { key: "revenue-splits", label: "Revenue Splits", icon: "Percent" },
               { key: "invoices", label: "Invoices", icon: "FileText" },
