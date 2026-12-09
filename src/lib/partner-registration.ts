@@ -96,7 +96,7 @@ export interface PartnerFormState {
   annualTurnover: string;
   industryVerticals: string[];
   companySummary: string;
-  marketingCapability: "NONE" | "BASIC" | "LOW" | "MODERATE" | "STRONG" | "DEDICATED";
+  marketingCapability: "" | "NONE" | "BASIC" | "LOW" | "MODERATE" | "STRONG" | "DEDICATED";
   educationBusiness: boolean;
   studentNetwork: boolean;
   corporateNetwork: boolean;
@@ -913,9 +913,12 @@ function sanitizeDomainExperienceDetails(raw: unknown): Record<string, DomainExp
 }
 
 /** Hydrate legacy or partial localStorage Partner drafts safely without dropping any existing user data. */
-export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null): PartnerFormState {
-  if (!raw || typeof raw !== "object") return INITIAL_PARTNER_FORM;
-  const merged = { ...INITIAL_PARTNER_FORM, ...raw };
+export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null, preserveEmpty = false): PartnerFormState {
+  const baseDefaults: PartnerFormState = preserveEmpty
+    ? { ...INITIAL_PARTNER_FORM, countryCode: "", country: "", marketingCapability: "", centreOwnership: "" }
+    : INITIAL_PARTNER_FORM;
+  if (!raw || typeof raw !== "object") return baseDefaults;
+  const merged = { ...baseDefaults, ...raw };
   return {
     ...merged,
     industryVerticals: safeStringArray(raw.industryVerticals),
@@ -937,7 +940,7 @@ export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null): Part
     associatedTechnologies: safeStringArray(raw.associatedTechnologies),
     targetCustomerSegments: safeStringArray(raw.targetCustomerSegments),
     documents: safeStringArray(raw.documents),
-    centreOwnership: raw.centreOwnership ? normalizeOwnershipValue(raw.centreOwnership) : "Leased",
+    centreOwnership: raw.centreOwnership ? normalizeOwnershipValue(raw.centreOwnership) : (preserveEmpty ? "" : "Leased"),
     previousFranchiseChoice:
       raw.previousFranchiseChoice === "YES" || raw.previousFranchiseChoice === "NO"
         ? raw.previousFranchiseChoice
@@ -948,8 +951,8 @@ export function hydratePartnerForm(raw?: Partial<PartnerFormState> | null): Part
       raw.uploadedDocs && typeof raw.uploadedDocs === "object" && !Array.isArray(raw.uploadedDocs)
         ? raw.uploadedDocs
         : {},
-    countryCode: typeof raw.countryCode === "string" && raw.countryCode.trim() ? raw.countryCode : "+91",
-    country: typeof raw.country === "string" && raw.country.trim() ? raw.country : "India",
+    countryCode: typeof raw.countryCode === "string" && raw.countryCode.trim() ? raw.countryCode : (preserveEmpty ? "" : "+91"),
+    country: typeof raw.country === "string" && raw.country.trim() ? raw.country : (preserveEmpty ? "" : "India"),
   };
 }
 
@@ -1040,7 +1043,7 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
   } else if (stepId === "territory") {
     if (!f.preferredCity.trim()) e.preferredCity = "Preferred city is required.";
     if (!f.preferredState.trim()) e.preferredState = "Preferred state is required.";
-    const pinErr = validatePinCodesInput(f.pinCodes);
+    const pinErr = validatePinCodesInput(f.pinCodes, f.country);
     if (pinErr) e.pinCodes = pinErr;
   } else if (stepId === "experience") {
     if (!f.isNewEntrant && f.experienceAreas.length === 0) {

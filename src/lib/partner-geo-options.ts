@@ -127,12 +127,139 @@ export function getSuggestedPinForCity(cityName: string): string | null {
 const SINGLE_PIN_RE = /^[1-9][0-9]{5}$/;
 const RANGE_PIN_RE = /^([1-9][0-9]{5})\s*[-–]\s*([1-9][0-9]{5})$/;
 
+interface CountryPostalRule {
+  regex: RegExp;
+  message: (token: string) => string;
+}
+
+const COUNTRY_POSTAL_RULES: Record<string, CountryPostalRule> = {
+  // 5-digit numeric countries
+  "united states": {
+    regex: /^\d{5}(?:-\d{4})?$/,
+    message: (t) => `Invalid ZIP code "${t}". Use 5-digit format (e.g. 90068 or 90068-1234).`,
+  },
+  germany: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 10115).`,
+  },
+  france: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 75001).`,
+  },
+  spain: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 28001).`,
+  },
+  italy: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 00184).`,
+  },
+  malaysia: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postcode "${t}". Use 5-digit format (e.g. 50000).`,
+  },
+  thailand: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 10110).`,
+  },
+  indonesia: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 10110).`,
+  },
+  mexico: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 06000).`,
+  },
+  pakistan: {
+    regex: /^\d{5}$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 44000).`,
+  },
+  saudi_arabia: {
+    regex: /^\d{5}(?:-\d{4})?$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 11564).`,
+  },
+  "saudi arabia": {
+    regex: /^\d{5}(?:-\d{4})?$/,
+    message: (t) => `Invalid postal code "${t}". Use 5-digit format (e.g. 11564).`,
+  },
+  // 4-digit numeric countries
+  australia: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postcode "${t}". Use 4-digit format (e.g. 2000).`,
+  },
+  "new zealand": {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postcode "${t}". Use 4-digit format (e.g. 6011).`,
+  },
+  switzerland: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 8001).`,
+  },
+  austria: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 1010).`,
+  },
+  belgium: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 1000).`,
+  },
+  denmark: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 1050).`,
+  },
+  norway: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 0150).`,
+  },
+  "south africa": {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 2000).`,
+  },
+  bangladesh: {
+    regex: /^\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use 4-digit format (e.g. 1000).`,
+  },
+  // 6-digit numeric countries
+  singapore: {
+    regex: /^\d{6}$/,
+    message: (t) => `Invalid postal code "${t}". Use 6-digit format (e.g. 018956).`,
+  },
+  china: {
+    regex: /^\d{6}$/,
+    message: (t) => `Invalid postal code "${t}". Use 6-digit format (e.g. 100000).`,
+  },
+  russia: {
+    regex: /^\d{6}$/,
+    message: (t) => `Invalid postal code "${t}". Use 6-digit format (e.g. 101000).`,
+  },
+  // Alphanumeric postal formats
+  "united kingdom": {
+    regex: /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$|^[A-Z]{1,2}\d[A-Z\d]?$/i,
+    message: (t) => `Invalid postcode "${t}". Use UK postcode format (e.g. SW1A 1AA).`,
+  },
+  canada: {
+    regex: /^[A-Z]\d[A-Z]\s*\d[A-Z]\d$/i,
+    message: (t) => `Invalid postal code "${t}". Use Canadian format (e.g. M5V 3L9).`,
+  },
+  netherlands: {
+    regex: /^\d{4}\s*[A-Z]{2}$/i,
+    message: (t) => `Invalid postcode "${t}". Use Dutch format (e.g. 1012 AB).`,
+  },
+  japan: {
+    regex: /^\d{3}-?\d{4}$/,
+    message: (t) => `Invalid postal code "${t}". Use Japanese format (e.g. 100-0001).`,
+  },
+  brazil: {
+    regex: /^\d{5}-?\d{3}$/,
+    message: (t) => `Invalid CEP "${t}". Use Brazilian format (e.g. 01001-000).`,
+  },
+};
+
 /**
- * Validate Target PIN Codes: accepts single 6-digit Indian PINs (`641001`),
- * comma-separated lists (`641001, 641002`), or 6-digit ranges (`641001-641014`),
- * rejecting malformed codes and duplicate tokens.
+ * Validate Target PIN / ZIP Codes according to the selected country's format.
+ * Defaults to Indian 6-digit PIN rules when country is India or unspecified.
  */
-export function validatePinCodesInput(raw: string): string | null {
+export function validatePinCodesInput(raw: string, countryName?: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const tokens = trimmed
@@ -141,23 +268,38 @@ export function validatePinCodesInput(raw: string): string | null {
     .filter(Boolean);
   if (tokens.length === 0) return null;
 
+  const normCountry = (countryName || "").trim().toLowerCase();
+  const isIndia = !normCountry || normCountry === "india";
+
   const seen = new Set<string>();
   for (const token of tokens) {
-    const norm = token.replace(/\s+/g, "");
+    const norm = token.replace(/\s+/g, "").toUpperCase();
     if (seen.has(norm)) {
-      return `Duplicate PIN entry "${token}" detected. Please remove duplicates.`;
+      return `Duplicate postal/PIN entry "${token}" detected. Please remove duplicates.`;
     }
     seen.add(norm);
 
-    const rangeMatch = RANGE_PIN_RE.exec(token);
-    if (rangeMatch) {
-      if (Number(rangeMatch[2]) < Number(rangeMatch[1])) {
-        return `Invalid PIN range "${token}": ending PIN must be >= starting PIN.`;
+    if (isIndia) {
+      const rangeMatch = RANGE_PIN_RE.exec(token);
+      if (rangeMatch) {
+        if (Number(rangeMatch[2]) < Number(rangeMatch[1])) {
+          return `Invalid PIN range "${token}": ending PIN must be >= starting PIN.`;
+        }
+        continue;
+      }
+      if (!SINGLE_PIN_RE.test(token)) {
+        return `Invalid PIN "${token}". Use 6-digit format (e.g. 641001 or 641001-641014).`;
       }
       continue;
     }
-    if (!SINGLE_PIN_RE.test(token)) {
-      return `Invalid PIN "${token}". Use 6-digit format (e.g. 641001 or 641001-641014).`;
+
+    const rule = COUNTRY_POSTAL_RULES[normCountry];
+    if (rule) {
+      if (!rule.regex.test(token)) {
+        return rule.message(token);
+      }
+    } else if (!/^[A-Z0-9][A-Z0-9\s-]{1,10}[A-Z0-9]$/i.test(token)) {
+      return `Invalid postal/ZIP code "${token}". Enter a valid postal code for ${countryName}.`;
     }
   }
   return null;
