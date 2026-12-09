@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import {
   Building2, Globe, MapPin, Users, DollarSign, Calendar, Clock,
-  Eye, Save, Upload, Pencil, ImagePlus, X, Link2, Lock, Plus, Trash2, Check
+  Eye, Save, Upload, Pencil, ImagePlus, X, Link2, Lock, Plus, Trash2, Check, ChevronDown
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -25,14 +25,18 @@ interface BusinessProfileScreenProps {
 }
 
 export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps = {}) {
-  const { data, updateData, updateCompanyName, updateFacilityAddress, saveData, isSaving } = useOrganization();
+  const { data, isRecruiterPortal, updateData, updateCompanyName, updateFacilityAddress, saveData, isSaving } = useOrganization();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
-  const [newSocialPlatform, setNewSocialPlatform] = useState<string>("LinkedIn");
+  const [newSocialPlatform, setNewSocialPlatform] = useState<string>(isRecruiterPortal ? "" : "LinkedIn");
   const [newSocialUrl, setNewSocialUrl] = useState("");
 
   // ─── Social link handlers ───
   const addSocialLink = () => {
+    if (!newSocialPlatform) {
+      toast.error("Please select a social platform.");
+      return;
+    }
     if (!newSocialUrl.trim()) {
       toast.error("Please enter a URL.");
       return;
@@ -228,6 +232,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 type="text"
                 value={data.companyName}
                 onChange={(e) => updateCompanyName(e.target.value)}
+                placeholder="Enter Registered Business Name"
                 className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               />
             </div>
@@ -240,6 +245,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               type="text"
               value={data.tradeName}
               onChange={(e) => updateData({ tradeName: e.target.value })}
+              placeholder="Enter Trade Name / Brand Name"
               className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
             />
           </div>
@@ -251,6 +257,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               onChange={(e) => updateData({ businessType: e.target.value })}
               className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
             >
+              <option value="">Select Business Type</option>
               <option value="Sole Proprietorship">Sole Proprietorship</option>
               <option value="General Partnership">General Partnership</option>
               <option value="Limited Liability Partnership (LLP)">Limited Liability Partnership (LLP)</option>
@@ -277,6 +284,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               onChange={(e) => updateData({ businessSize: e.target.value })}
               className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
             >
+              <option value="">Select Business Size</option>
               <option value="Micro">Micro (1-9 employees)</option>
               <option value="Startup">Startup (Pre-revenue / Early stage)</option>
               <option value="Small">Small (10-49 employees)</option>
@@ -298,6 +306,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               onChange={(e) => updateData({ country: e.target.value })}
               className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
             >
+                <option value="">Select Country</option>
                 <option value="IN">🇮🇳 India — INR (₹) +91</option>
                 <option value="US">🇺🇸 United States — USD ($) +1</option>
                 <option value="GB">🇬🇧 United Kingdom — GBP (£) +44</option>
@@ -377,6 +386,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               type="text"
               value={data.tagline}
               onChange={(e) => updateData({ tagline: e.target.value })}
+              placeholder="Enter Company Tagline / Value Proposition"
               className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
             />
           </div>
@@ -388,8 +398,9 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               <select
                 value={data.employeeRange}
                 onChange={(e) => updateData({ employeeRange: e.target.value })}
-                className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
+                className="h-11 w-full appearance-none rounded-xl border border-border bg-background/80 pl-10 pr-10 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               >
+                <option value="">Select Employee Range</option>
                 <option value="1-10 Employees">1 – 10 Employees</option>
                 <option value="11-50 Employees">11 – 50 Employees</option>
                 <option value="51-200 Employees">51 – 200 Employees</option>
@@ -399,6 +410,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 <option value="5001-10000 Employees">5,001 – 10,000 Employees</option>
                 <option value="10000+ Employees">10,000+ Employees</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
             </div>
           </div>
 
@@ -409,8 +421,9 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               <select
                 value={data.annualRevenue}
                 onChange={(e) => updateData({ annualRevenue: e.target.value })}
-                className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
+                className="h-11 w-full appearance-none rounded-xl border border-border bg-background/80 pl-10 pr-10 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               >
+                <option value="">Select Annual Revenue Bracket</option>
                 <option value="Pre-revenue / Startup">Pre-revenue / Startup</option>
                 <option value="Up to ₹1 Cr ($0 - $120K)">Up to ₹1 Cr ($0 – $120K)</option>
                 <option value="₹1 Cr - ₹10 Cr ($120K - $1.2M)">₹1 Cr – ₹10 Cr ($120K – $1.2M)</option>
@@ -420,6 +433,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 <option value="₹500 Cr - ₹1000 Cr ($60M - $120M)">₹500 Cr – ₹1000 Cr ($60M – $120M)</option>
                 <option value="₹1000 Cr+ ($120M+)">₹1000 Cr+ ($120M+)</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
             </div>
           </div>
 
@@ -431,6 +445,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 type="text"
                 value={data.establishedYear}
                 onChange={(e) => updateData({ establishedYear: e.target.value })}
+                placeholder="Enter Year Established"
                 className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               />
             </div>
@@ -444,6 +459,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 type="url"
                 value={data.website}
                 onChange={(e) => updateData({ website: e.target.value })}
+                placeholder="Enter Official Website URL"
                 className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               />
             </div>
@@ -457,8 +473,9 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               <select
                 value={data.operatingHours}
                 onChange={(e) => updateData({ operatingHours: e.target.value })}
-                className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
+                className="h-11 w-full appearance-none rounded-xl border border-border bg-background/80 pl-10 pr-10 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               >
+                <option value="">Select Operating Hours</option>
                 <option value="24/7 — Always Open">24/7 — Always Open</option>
                 <option value="Mon - Fri: 09:00 AM - 06:00 PM">Mon – Fri: 09:00 AM – 06:00 PM</option>
                 <option value="Mon - Fri: 09:00 AM - 07:00 PM IST">Mon – Fri: 09:00 AM – 07:00 PM IST</option>
@@ -470,6 +487,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 <option value="Sun - Thu: 09:00 AM - 06:00 PM">Sun – Thu: 09:00 AM – 06:00 PM (Middle East)</option>
                 <option value="Flexible / By Appointment">Flexible / By Appointment</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
             </div>
           </div>
 
@@ -481,8 +499,9 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
               <select
                 value={data.timezone}
                 onChange={(e) => updateData({ timezone: e.target.value })}
-                className="h-11 w-full rounded-xl border border-border bg-background/80 pl-10 pr-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
+                className="h-11 w-full appearance-none rounded-xl border border-border bg-background/80 pl-10 pr-10 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
               >
+                <option value="">Select Timezone</option>
                 <option value="Asia/Kolkata (IST +05:30)">Asia/Kolkata (IST +05:30) — India</option>
                 <option value="Asia/Dubai (GST +04:00)">Asia/Dubai (GST +04:00) — UAE</option>
                 <option value="Asia/Singapore (SGT +08:00)">Asia/Singapore (SGT +08:00) — Singapore</option>
@@ -514,6 +533,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
                 <option value="Africa/Johannesburg (SAST +02:00)">Africa/Johannesburg (SAST +02:00) — South Africa</option>
                 <option value="Africa/Nairobi (EAT +03:00)">Africa/Nairobi (EAT +03:00) — Kenya</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
             </div>
           </div>
         </div>
@@ -558,8 +578,9 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
           <select
             value={newSocialPlatform}
             onChange={(e) => setNewSocialPlatform(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white sm:w-40"
+            className="h-11 w-full rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white sm:w-44"
           >
+            <option value="">Select Platform</option>
             {SOCIAL_PLATFORMS.map((p) => (
               <option key={p} value={p}>{p}</option>
             ))}
@@ -569,7 +590,7 @@ export function BusinessProfileScreen({ onNavigate }: BusinessProfileScreenProps
             value={newSocialUrl}
             onChange={(e) => setNewSocialUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addSocialLink()}
-            placeholder="https://..."
+            placeholder="Enter Social Media URL"
             className="h-11 flex-1 rounded-xl border border-border bg-background/80 px-4 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white"
           />
           <button

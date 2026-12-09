@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
   User, Mail, Phone, MapPin, Globe, Pencil, Shield, Save, Check,
-  ImagePlus, X, Calendar, Languages, Link2, Plus, Trash2, Lock,
+  ImagePlus, X, Calendar, Languages, Link2, Plus, Trash2, Lock, ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getStoredUser, saveUserData, getInitials } from "@/lib/auth-store";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 interface PersonalInfoScreenProps {
   email: string;
   phone: string;
+  isRecruiterPortal?: boolean;
 }
 
 interface SocialLink {
@@ -20,49 +21,54 @@ interface SocialLink {
   url: string;
 }
 
-export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }: PersonalInfoScreenProps) {
+export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone, isRecruiterPortal = false }: PersonalInfoScreenProps) {
   // Safe initial hydration matching SSR
-  const [fullName, setFullName] = useState("Harshadeep Reddy");
-  const [displayName, setDisplayName] = useState("Harsha");
-  const [email, setEmail] = useState(initialEmail || "jobson.id@gmail.com");
-  const [phone, setPhone] = useState(initialPhone || "+91 78295 23537");
+  const [fullName, setFullName] = useState(isRecruiterPortal ? "" : "Harshadeep Reddy");
+  const [displayName, setDisplayName] = useState(isRecruiterPortal ? "" : "Harsha");
+  const [email, setEmail] = useState(isRecruiterPortal ? "" : (initialEmail || "jobson.id@gmail.com"));
+  const [phone, setPhone] = useState(isRecruiterPortal ? "" : (initialPhone || "+91 78295 23537"));
 
   useEffect(() => {
+    if (isRecruiterPortal) return;
     const stored = getStoredUser();
     if (stored?.fullName) setFullName(stored.fullName);
     if (stored?.firstName) setDisplayName(stored.firstName);
     else if (stored?.fullName) setDisplayName(stored.fullName.split(" ")[0]);
     if (stored?.email) setEmail(stored.email);
     if (stored?.phone) setPhone(stored.phone);
-  }, []);
+  }, [isRecruiterPortal]);
 
   // Basic profile details
-  const [jobTitle, setJobTitle] = useState("Managing Director & Founder");
-  const [headline, setHeadline] = useState("Transforming Data into Growth | Business Intelligence | Revenue-Driven Sales & Marketing | Procurement & Supply Chains | Product Design & Development | Strategy & Process Excellence | End-to-End Manufacturing Solutions");
-  const [pronouns, setPronouns] = useState("he/him");
-  const [gender, setGender] = useState("male");
-  const [dob, setDob] = useState("1995-08-14");
+  const [jobTitle, setJobTitle] = useState(isRecruiterPortal ? "" : "Managing Director & Founder");
+  const [headline, setHeadline] = useState(isRecruiterPortal ? "" : "Transforming Data into Growth | Business Intelligence | Revenue-Driven Sales & Marketing | Procurement & Supply Chains | Product Design & Development | Strategy & Process Excellence | End-to-End Manufacturing Solutions");
+  const [pronouns, setPronouns] = useState(isRecruiterPortal ? "" : "he/him");
+  const [gender, setGender] = useState(isRecruiterPortal ? "" : "male");
+  const [dob, setDob] = useState(isRecruiterPortal ? "" : "1995-08-14");
 
   // Address
-  const [addressLine, setAddressLine] = useState("12, MG Road, Brigade Tower");
-  const [country, setCountry] = useState("India");
-  const [state, setState] = useState("Karnataka");
-  const [city, setCity] = useState("Bengaluru");
-  const [pincode, setPincode] = useState("560001");
-  const [landmark, setLandmark] = useState("Opp. Trinity Metro Station");
-  const [areaName, setAreaName] = useState("MG Road / Halasuru");
+  const [addressLine, setAddressLine] = useState(isRecruiterPortal ? "" : "12, MG Road, Brigade Tower");
+  const [country, setCountry] = useState(isRecruiterPortal ? "" : "India");
+  const [state, setState] = useState(isRecruiterPortal ? "" : "Karnataka");
+  const [city, setCity] = useState(isRecruiterPortal ? "" : "Bengaluru");
+  const [pincode, setPincode] = useState(isRecruiterPortal ? "" : "560001");
+  const [landmark, setLandmark] = useState(isRecruiterPortal ? "" : "Opp. Trinity Metro Station");
+  const [areaName, setAreaName] = useState(isRecruiterPortal ? "" : "MG Road / Halasuru");
 
   // Languages
-  const [languages, setLanguages] = useState<string[]>(["English", "Hindi", "Kannada", "Telugu"]);
+  const [languages, setLanguages] = useState<string[]>(isRecruiterPortal ? [] : ["English", "Hindi", "Kannada", "Telugu"]);
   const [newLanguage, setNewLanguage] = useState("");
 
   // Social links
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([
-    { id: "s1", platform: "LinkedIn", url: "https://linkedin.com/in/harshadeep" },
-    { id: "s2", platform: "X (Twitter)", url: "https://x.com/harshadeep" },
-    { id: "s3", platform: "GitHub", url: "https://github.com/harshadeep" },
-  ]);
-  const [newSocialPlatform, setNewSocialPlatform] = useState("LinkedIn");
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(
+    isRecruiterPortal
+      ? []
+      : [
+          { id: "s1", platform: "LinkedIn", url: "https://linkedin.com/in/harshadeep" },
+          { id: "s2", platform: "X (Twitter)", url: "https://x.com/harshadeep" },
+          { id: "s3", platform: "GitHub", url: "https://github.com/harshadeep" },
+        ]
+  );
+  const [newSocialPlatform, setNewSocialPlatform] = useState(isRecruiterPortal ? "" : "LinkedIn");
   const [newSocialUrl, setNewSocialUrl] = useState("");
 
   // Profile visibility & privacy
@@ -265,25 +271,26 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Full Legal Name</label>
             <div className="relative">
               <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputIconCls} />
+              <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Enter Full Legal Name" className={inputIconCls} />
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Display Name / Alias</label>
-            <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputCls} />
+            <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Enter Display Name / Alias" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Job Title / Designation</label>
-            <input type="text" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className={inputCls} />
+            <input type="text" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Enter Job Title / Designation" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Pronouns</label>
             <div className="relative">
               <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <select value={pronouns} onChange={(e) => setPronouns(e.target.value)} className={inputIconCls}>
+              <select value={pronouns} onChange={(e) => setPronouns(e.target.value)} className={cn(inputIconCls, "appearance-none pr-10")}>
+                <option value="">Select Pronouns</option>
                 <option value="he/him">he/him</option>
                 <option value="she/her">she/her</option>
                 <option value="they/them">they/them</option>
@@ -292,12 +299,14 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
                 <option value="custom">Custom</option>
                 <option value="prefer_not">Prefer not to say</option>
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Gender</label>
             <select value={gender} onChange={(e) => setGender(e.target.value)} className={inputCls}>
+              <option value="">Select Gender</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
               <option value="nonbinary">Non-binary / Other</option>
@@ -321,7 +330,7 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
             value={headline}
             onChange={(e) => setHeadline(e.target.value)}
             rows={3}
-            placeholder="e.g. Transforming Data into Growth | Business Intelligence | Revenue-Driven Sales & Marketing | Procurement & Supply Chains | Product Design & Development | Strategy & Process Excellence | End-to-End Manufacturing Solutions"
+            placeholder="Enter Headline"
             className="w-full resize-y rounded-xl border border-border bg-background/80 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500 dark:border-white/10 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-600"
           />
           <p className="text-[11px] text-muted-foreground/80 dark:text-slate-500">Your professional headline — separate skills, domains, or value props with a pipe (|). Shown prominently on your profile card.</p>
@@ -360,7 +369,7 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Address Line</label>
             <div className="relative">
               <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} placeholder="House no, street, building" className={inputIconCls} />
+              <input type="text" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} placeholder="Enter Address Line" className={inputIconCls} />
             </div>
           </div>
 
@@ -368,33 +377,33 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Country</label>
             <div className="relative">
               <Globe className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={country} onChange={(e) => setCountry(e.target.value)} className={inputIconCls} />
+              <input type="text" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Enter Country" className={inputIconCls} />
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">State / Region</label>
-            <input type="text" value={state} onChange={(e) => setState(e.target.value)} className={inputCls} />
+            <input type="text" value={state} onChange={(e) => setState(e.target.value)} placeholder="Enter State / Region" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">City</label>
-            <input type="text" value={city} onChange={(e) => setCity(e.target.value)} className={inputCls} />
+            <input type="text" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Enter City" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Pincode / ZIP</label>
-            <input type="text" value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="e.g. 560001" className={inputCls} />
+            <input type="text" value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="Enter Pincode / ZIP" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Landmark</label>
-            <input type="text" value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Nearby landmark" className={inputCls} />
+            <input type="text" value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Enter Landmark" className={inputCls} />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Location Name / Area</label>
-            <input type="text" value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder="e.g. MG Road / Halasuru" className={inputCls} />
+            <input type="text" value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder="Enter Location Name / Area" className={inputCls} />
           </div>
         </div>
       </section>
@@ -447,7 +456,8 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
 
         {/* Add new social link */}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <select value={newSocialPlatform} onChange={(e) => setNewSocialPlatform(e.target.value)} className={cn(inputCls, "sm:w-40")}>
+          <select value={newSocialPlatform} onChange={(e) => setNewSocialPlatform(e.target.value)} className={cn(inputCls, "sm:w-44")}>
+            <option value="">Select Platform</option>
             <option value="LinkedIn">LinkedIn</option>
             <option value="X (Twitter)">X (Twitter)</option>
             <option value="GitHub">GitHub</option>
@@ -458,7 +468,7 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone }:
             <option value="Dribbble">Dribbble</option>
             <option value="Website">Personal Website</option>
           </select>
-          <input type="url" value={newSocialUrl} onChange={(e) => setNewSocialUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addSocialLink()} placeholder="https://..." className={inputCls} />
+          <input type="url" value={newSocialUrl} onChange={(e) => setNewSocialUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addSocialLink()} placeholder="Enter Social Media URL" className={inputCls} />
           <button type="button" onClick={addSocialLink} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition-all hover:bg-cyan-400 cursor-pointer">
             <Plus className="h-3.5 w-3.5" /> Add Link
           </button>

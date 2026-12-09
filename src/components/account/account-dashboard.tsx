@@ -375,6 +375,7 @@ export function AccountDashboard() {
   );
   const isCandidatePortal = portalChoice === "candidate";
   const isEmployerPortal = portalChoice === "employer";
+  const isRecruiterPortal = portalChoice === "recruiter";
   const isPartnerPortal = portalChoice === "partner";
   const isRecruiterPortal = portalChoice === "recruiter";
   const isTrainingCentrePortal = portalChoice === "training-admin";
@@ -874,7 +875,7 @@ export function AccountDashboard() {
   };
 
   return (
-    <OrganizationProvider>
+    <OrganizationProvider isRecruiterPortal={isRecruiterPortal}>
       <div className="min-h-screen bg-background text-foreground dark:bg-[#070b14] dark:text-white">
         {/* ───────────────────────────────────────────────
             Top Header Bar
@@ -1090,7 +1091,7 @@ export function AccountDashboard() {
               )}
 
               {activeNav === "personal" && (
-                <PersonalInfoScreen email={email} phone={phone} />
+                <PersonalInfoScreen email={email} phone={phone} isRecruiterPortal={isRecruiterPortal} />
               )}
 
               {activeNav === "communication" && (
