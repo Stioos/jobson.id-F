@@ -67,7 +67,7 @@ import {
   fetchPostalCodeForCity,
   fetchLocationByPostalCode,
   getDistrictsForIndianState,
-  fetchCitiesForIndianDistrict,
+  fetchCitiesForIndianDistrictWithPins,
 } from "@/lib/world-geo";
 
 export type RecruiterSectionNavId =
@@ -151,6 +151,9 @@ export function PartnerRegistrationScreen({
   const [isFetchingZip, setIsFetchingZip] = useState(false);
   const [isFetchingLocation, setIsFetchingLocation] = useState(false);
   const [districtCities, setDistrictCities] = useState<string[]>([]);
+  const [districtPinMap, setDistrictPinMap] = useState<Record<string, string>>({});
+  const [pinSurroundingCities, setPinSurroundingCities] = useState<string[]>([]);
+  const [pinSurroundingLabel, setPinSurroundingLabel] = useState<string>("");
   const [isFetchingDistrictCities, setIsFetchingDistrictCities] = useState(false);
   const zipLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -211,6 +214,12 @@ export function PartnerRegistrationScreen({
     if (isRecruiter) {
       const matched = findWorldCountryByName(countryName);
       const nextName = matched?.name ?? countryName;
+      if (form.country !== nextName) {
+        setPinSurroundingCities([]);
+        setPinSurroundingLabel("");
+        setDistrictCities([]);
+        setDistrictPinMap({});
+      }
       setForm((prev) => {
         const changed = prev.country !== nextName;
         return {
@@ -241,6 +250,12 @@ export function PartnerRegistrationScreen({
   const handlePhoneCountrySelect = (isoCode: string) => {
     const matched = findWorldCountryByIso(isoCode);
     if (!matched) return;
+    if (form.country !== matched.name) {
+      setPinSurroundingCities([]);
+      setPinSurroundingLabel("");
+      setDistrictCities([]);
+      setDistrictPinMap({});
+    }
     setForm((prev) => {
       const changed = prev.country !== matched.name;
       return {
@@ -360,6 +375,12 @@ export function PartnerRegistrationScreen({
   };
 
   const handleChangePreferredState = (value: string) => {
+    if (isRecruiter && form.preferredState !== value) {
+      setPinSurroundingCities([]);
+      setPinSurroundingLabel("");
+      setDistrictCities([]);
+      setDistrictPinMap({});
+    }
     setForm((prev) => {
       const allowedDistricts = isRecruiter
         ? getDistrictsForIndianState(value)
@@ -385,6 +406,13 @@ export function PartnerRegistrationScreen({
     }));
     markStepDirty();
     if (!isRecruiter || !cityName.trim()) return;
+    const cachedPin = districtPinMap[cityName.trim().toLowerCase()];
+    if (cachedPin) {
+      setForm((prev) =>
+        prev.preferredCity === cityName ? { ...prev, pinCodes: cachedPin } : prev
+      );
+      return;
+    }
     setIsFetchingZip(true);
     const fetchedZip = await fetchPostalCodeForCity(
       cityName,
@@ -412,6 +440,18 @@ export function PartnerRegistrationScreen({
     );
     setIsFetchingLocation(false);
     if (result) {
+      const surrounding = result.cities && result.cities.length > 0
+        ? result.cities
+        : result.city
+          ? [result.city]
+          : [];
+      setPinSurroundingCities(surrounding);
+      setPinSurroundingLabel(trimmed);
+      if (surrounding.length > 0) {
+        setDistrictCities((prev) =>
+          Array.from(new Set([...prev, ...surrounding])).sort((a, b) => a.localeCompare(b))
+        );
+      }
       setForm((prev) => ({
         ...prev,
         preferredState: result.state || prev.preferredState,
@@ -645,14 +685,18 @@ export function PartnerRegistrationScreen({
   useEffect(() => {
     if (!isRecruiter || selectedWorldCountry?.isoCode !== "IN" || !form.district.trim()) {
       setDistrictCities([]);
+      setDistrictPinMap({});
       setIsFetchingDistrictCities(false);
       return;
     }
     let cancelled = false;
     setIsFetchingDistrictCities(true);
-    void fetchCitiesForIndianDistrict(form.district, form.preferredState).then((list) => {
+    void fetchCitiesForIndianDistrictWithPins(form.district, form.preferredState).then(({ places, pinByPlace }) => {
       if (cancelled) return;
-      setDistrictCities(list);
+      setDistrictCities((prev) =>
+        Array.from(new Set([...prev, ...places])).sort((a, b) => a.localeCompare(b))
+      );
+      setDistrictPinMap((prev) => ({ ...prev, ...pinByPlace }));
       setIsFetchingDistrictCities(false);
     });
     return () => {
@@ -666,13 +710,33 @@ export function PartnerRegistrationScreen({
     }
     if (selectedWorldCountry?.isoCode === "IN") {
       if (!form.district.trim()) return [];
-      const merged = new Set(districtCities);
+      const merged = new Set([...pinSurroundingCities, ...districtCities]);
       if (form.preferredCity.trim()) merged.add(form.preferredCity.trim());
       return Array.from(merged);
     }
-    return getCitiesForCountryAndState(selectedWorldCountry?.isoCode, form.preferredState);
-  }, [isRecruiter, selectedWorldCountry?.isoCode, form.preferredState, form.district, form.preferredCity, districtCities]);
+    const base = getCitiesForCountryAndState(selectedWorldCountry?.isoCode, form.preferredState);
+    const merged = new Set([...pinSurroundingCities, ...base]);
+    if (form.preferredCity.trim()) merged.add(form.preferredCity.trim());
+    return Array.from(merged);
+  }, [isRecruiter, selectedWorldCountry?.isoCode, form.preferredState, form.district, form.preferredCity, districtCities, pinSurroundingCities]);
   const stateCityOptions = territoryCityOptions;
+  const recruiterCityComboboxOptions = useMemo(() => {
+    if (!isRecruiter) return territoryCityOptions;
+    if (pinSurroundingCities.length === 0) return territoryCityOptions;
+    const pinSet = new Set(pinSurroundingCities.map((c) => c.toLowerCase()));
+    const pinGroupLabel = `Nearby / ${pinSurroundingLabel || form.pinCodes || "Postal Code"} Places`;
+    const restGroupLabel = form.district.trim()
+      ? `All Places in ${form.district}`
+      : form.preferredState.trim()
+        ? `All Cities in ${form.preferredState}`
+        : "Other Cities";
+    return [
+      ...pinSurroundingCities.map((c) => ({ value: c, label: c, group: pinGroupLabel })),
+      ...territoryCityOptions
+        .filter((c) => !pinSet.has(c.toLowerCase()))
+        .map((c) => ({ value: c, label: c, group: restGroupLabel })),
+    ];
+  }, [isRecruiter, territoryCityOptions, pinSurroundingCities, pinSurroundingLabel, form.pinCodes, form.district, form.preferredState]);
   const suggestedPinHint = isRecruiter
     ? (selectedWorldCountry?.isoCode === "IN" ? getSuggestedPinForCity(form.preferredCity) : "")
     : getSuggestedPinForCity(form.preferredCity);
@@ -1303,6 +1367,12 @@ export function PartnerRegistrationScreen({
                   value={form.district}
                   onChange={(v) => {
                     if (isRecruiter) {
+                      if (form.district !== v) {
+                        setDistrictCities([]);
+                        setDistrictPinMap({});
+                        setPinSurroundingCities([]);
+                        setPinSurroundingLabel("");
+                      }
                       setForm((prev) => ({
                         ...prev,
                         district: v,
@@ -1331,7 +1401,7 @@ export function PartnerRegistrationScreen({
             <RegistrationField label="Preferred City" required error={showError("preferredCity")} htmlFor="p-pcity">
               {isRecruiter ? (
                 <SearchableCombobox
-                  options={stateCityOptions}
+                  options={recruiterCityComboboxOptions}
                   value={form.preferredCity}
                   onChange={handleSelectTerritoryCity}
                   placeholder={
@@ -1357,7 +1427,7 @@ export function PartnerRegistrationScreen({
                 />
               ) : (
                 <SearchableCombobox
-                  options={stateCityOptions}
+                  options={recruiterCityComboboxOptions}
                   value={form.preferredCity}
                   onChange={(v) => setField("preferredCity", v)}
                   placeholder="Select or enter preferred city"

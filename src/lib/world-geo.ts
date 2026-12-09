@@ -194,6 +194,7 @@ export interface PostalLocationResult {
   state: string;
   district: string;
   city: string;
+  cities?: string[];
 }
 
 function matchBestStateName(countryIso: string, rawState?: string): string {
@@ -265,25 +266,61 @@ export async function fetchLocationByPostalCode(
             Name?: string;
           }>;
         }>;
-        const po = json?.[0]?.PostOffice?.[0];
-        if (po) {
-          const state = matchBestStateName("IN", po.State);
-          const district = matchBestIndianDistrict(state, po.District);
-          const cleanName = (po.Name || "").replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O)\b/gi, "").trim();
-          const block = po.Block && po.Block !== "NA" ? po.Block.trim() : "";
-          const division = (po.Division || "").trim();
-          // Prefer specific city/town/block/locality over district name so city != district
-          const specificCandidates = [
-            block && block.toLowerCase() !== (po.District || "").toLowerCase() ? block : "",
-            cleanName && cleanName.toLowerCase() !== (po.District || "").toLowerCase() ? cleanName : "",
-            division && division.toLowerCase() !== (po.District || "").toLowerCase() ? division : "",
-            block,
-            cleanName,
-            po.District || "",
-          ].filter(Boolean);
-          const city = matchBestCityName("IN", state, specificCandidates);
+        const offices = json?.[0]?.PostOffice ?? [];
+        const primaryPo =
+          offices.find((o) =>
+            /head post office|sub post office/i.test(
+              (o as { BranchType?: string }).BranchType || ""
+            )
+          ) || offices[0];
+        if (primaryPo) {
+          const state = matchBestStateName("IN", primaryPo.State);
+          const district = matchBestIndianDistrict(state, primaryPo.District);
+          const distLower = (primaryPo.District || "").trim().toLowerCase();
+          const clean = (s?: string) =>
+            (s || "")
+              .replace(/\s*\([^)]*\)\s*/g, " ")
+              .replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O)\b/gi, "")
+              .trim();
+          const block =
+            primaryPo.Block && primaryPo.Block !== "NA"
+              ? primaryPo.Block.trim()
+              : "";
+          const primaryName = clean(primaryPo.Name);
+          const division = (primaryPo.Division || "").trim();
+
+          // Collect all towns/blocks/post-offices under this PIN code
+          const pinPlaces = new Set<string>();
+          for (const o of offices) {
+            const b = o.Block && o.Block !== "NA" ? o.Block.trim() : "";
+            const n = clean(o.Name);
+            if (b) pinPlaces.add(b);
+            if (n) pinPlaces.add(n);
+          }
+
+          // Prefer specific town/block/sub-office over district name so city != district
+          let city = "";
+          if (block && block.toLowerCase() !== distLower) {
+            city = block;
+          } else if (primaryName && primaryName.toLowerCase() !== distLower) {
+            city = primaryName;
+          } else if (division && division.toLowerCase() !== distLower) {
+            city = division;
+          } else {
+            city = matchBestCityName("IN", state, [
+              block,
+              primaryName,
+              primaryPo.District || "",
+            ]);
+          }
+
           if (state || district || city) {
-            return { state, district, city };
+            return {
+              state,
+              district,
+              city,
+              cities: Array.from(pinPlaces).sort((a, b) => a.localeCompare(b)),
+            };
           }
         }
       }
@@ -306,15 +343,20 @@ export async function fetchLocationByPostalCode(
       const json = (await res.json()) as {
         places?: Array<{ "place name"?: string; state?: string }>;
       };
-      const place = json?.places?.[0];
+      const places = json?.places ?? [];
+      const place = places[0];
       if (place) {
         const state = matchBestStateName(iso, place.state);
-        const city = matchBestCityName(iso, state, [place["place name"] || ""]);
+        const cityNames = Array.from(
+          new Set(places.map((p) => (p["place name"] || "").trim()).filter(Boolean))
+        );
+        const city = matchBestCityName(iso, state, cityNames);
         if (state || city) {
           return {
             state,
             district: iso === "IN" ? matchBestIndianDistrict(state, city) : "",
             city,
+            cities: cityNames,
           };
         }
       }
@@ -358,14 +400,22 @@ export async function fetchLocationByPostalCode(
         const state = matchBestStateName(iso, addr.state || addr.region || "");
         const rawDistrict = addr.state_district || addr.county || "";
         const district = iso === "IN" ? matchBestIndianDistrict(state, rawDistrict) : "";
-        const city = matchBestCityName(iso, state, [
-          addr.city || "",
-          addr.town || "",
-          addr.village || "",
-          addr.suburb || "",
-        ]);
+        const surrounding = Array.from(
+          new Set(
+            results
+              .flatMap((r) => [
+                r.address?.city || "",
+                r.address?.town || "",
+                r.address?.village || "",
+                r.address?.suburb || "",
+              ])
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        );
+        const city = matchBestCityName(iso, state, surrounding);
         if (state || district || city) {
-          return { state, district, city };
+          return { state, district, city, cities: surrounding };
         }
       }
     }
@@ -471,11 +521,11 @@ export const INDIA_DISTRICTS_BY_STATE: Record<string, string[]> = {
     "Agar Malwa", "Alirajpur", "Anuppur", "Ashoknagar", "Balaghat", "Barwani", "Betul",
     "Bhind", "Bhopal", "Burhanpur", "Chhatarpur", "Chhindwara", "Damoh", "Datia",
     "Dewas", "Dhar", "Dindori", "Guna", "Gwalior", "Harda", "Hoshangabad", "Indore",
-    "Jabalpur", "Jhabua", "Katni", "Khandwa", "Khargone", "Mandla", "Mandsaur",
-    "Morena", "Narsinghpur", "Neemuch", "Niwari", "Panna", "Raisen", "Rajgarh",
-    "Ratlam", "Rewa", "Sagar", "Satna", "Sehore", "Seoni", "Shahdol", "Shajapur",
-    "Sheopur", "Shivpuri", "Sidhi", "Singrauli", "Tikamgarh", "Ujjain", "Umaria",
-    "Vidisha",
+    "Jabalpur", "Jhabua", "Katni", "Khandwa", "Khargone", "Maihar", "Mandla",
+    "Mandsaur", "Mauganj", "Morena", "Narsinghpur", "Neemuch", "Niwari", "Pandhurna",
+    "Panna", "Raisen", "Rajgarh", "Ratlam", "Rewa", "Sagar", "Satna", "Sehore",
+    "Seoni", "Shahdol", "Shajapur", "Sheopur", "Shivpuri", "Sidhi", "Singrauli",
+    "Tikamgarh", "Ujjain", "Umaria", "Vidisha",
   ],
   "Maharashtra": [
     "Ahmednagar", "Akola", "Amravati", "Aurangabad", "Beed", "Bhandara", "Buldhana",
@@ -520,11 +570,14 @@ export const INDIA_DISTRICTS_BY_STATE: Record<string, string[]> = {
     "Sri Muktsar Sahib", "Tarn Taran",
   ],
   "Rajasthan": [
-    "Ajmer", "Alwar", "Banswara", "Baran", "Barmer", "Bharatpur", "Bhilwara",
-    "Bikaner", "Bundi", "Chittorgarh", "Churu", "Dausa", "Dholpur", "Dungarpur",
-    "Hanumangarh", "Jaipur", "Jaisalmer", "Jalore", "Jhalawar", "Jhunjhunu",
-    "Jodhpur", "Karauli", "Kota", "Nagaur", "Pali", "Pratapgarh", "Rajsamand",
-    "Sawai Madhopur", "Sikar", "Sirohi", "Sri Ganganagar", "Tonk", "Udaipur",
+    "Ajmer", "Alwar", "Anupgarh", "Balotra", "Banswara", "Baran", "Barmer", "Beawar",
+    "Bharatpur", "Bhilwara", "Bikaner", "Bundi", "Chittorgarh", "Churu", "Dausa",
+    "Deeg", "Dholpur", "Didwana-Kuchaman", "Dudu", "Dungarpur", "Gangapur City",
+    "Hanumangarh", "Jaipur", "Jaipur Rural", "Jaisalmer", "Jalore", "Jhalawar",
+    "Jhunjhunu", "Jodhpur", "Jodhpur Rural", "Karauli", "Kekri", "Khairthal-Tijara",
+    "Kota", "Kotputli-Behror", "Nagaur", "Neem Ka Thana", "Pali", "Phalodi",
+    "Pratapgarh", "Rajsamand", "Salumbar", "Sanchore", "Sawai Madhopur", "Shahpura",
+    "Sikar", "Sirohi", "Sri Ganganagar", "Tonk", "Udaipur",
   ],
   "Sikkim": ["Gangtok", "Gyalshing", "Mangan", "Namchi", "Pakyong", "Soreng"],
   "Tamil Nadu": [
@@ -586,73 +639,149 @@ export function getDistrictsForIndianState(stateName?: string): string[] {
   return exact ? exact[1] : [];
 }
 
-export async function fetchCitiesForIndianDistrict(
+export interface DistrictPlacesResult {
+  places: string[];
+  pinByPlace: Record<string, string>;
+}
+
+export async function fetchCitiesForIndianDistrictWithPins(
   district: string,
   state: string
-): Promise<string[]> {
+): Promise<DistrictPlacesResult> {
   const trimmedDist = (district || "").trim();
   const trimmedState = (state || "").trim();
-  if (!trimmedDist) return [];
+  if (!trimmedDist) return { places: [], pinByPlace: {} };
 
-  const stateCities = getCitiesForCountryAndState("IN", trimmedState);
+  const matchedStateObj = trimmedState
+    ? State.getStatesOfCountry("IN").find(
+        (s) =>
+          s.name.toLowerCase() === trimmedState.toLowerCase() ||
+          s.name.toLowerCase().replace(/&/g, "and") ===
+            trimmedState.toLowerCase().replace(/&/g, "and")
+      )
+    : undefined;
+  const stateCityObjs = matchedStateObj
+    ? City.getCitiesOfState("IN", matchedStateObj.isoCode) ?? []
+    : [];
+  const stateCities = Array.from(new Set(stateCityObjs.map((c) => c.name)));
   const normDist = trimmedDist.toLowerCase();
   const results = new Set<string>();
+  const pinByPlace: Record<string, string> = {};
+  const seedTowns = new Set<string>([trimmedDist]);
 
-  // Always include the district headquarter/city if present in the state's city list
   for (const c of stateCities) {
     if (c.toLowerCase() === normDist) results.add(c);
   }
 
+  // 1. Find all cities/towns inside the district bounding box
   try {
+    const q = [`${trimmedDist} district`, trimmedState, "India"].filter(Boolean).join(", ");
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(
-      `https://api.postalpincode.in/postoffice/${encodeURIComponent(trimmedDist)}`,
-      { signal: controller.signal }
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`,
+      { signal: controller.signal, headers: { Accept: "application/json" } }
     );
     clearTimeout(timer);
     if (res.ok) {
       const json = (await res.json()) as Array<{
-        PostOffice?: Array<{
-          Name?: string;
-          Block?: string;
-          District?: string;
-          State?: string;
-        }>;
+        boundingbox?: [string, string, string, string];
       }>;
-      const offices = json?.[0]?.PostOffice ?? [];
-      for (const po of offices) {
-        const poDist = (po.District || "").trim().toLowerCase();
-        const poState = (po.State || "").trim().toLowerCase();
-        if (
-          trimmedState &&
-          poState &&
-          poState.replace(/&/g, "and") !== trimmedState.toLowerCase().replace(/&/g, "and")
-        ) {
-          continue;
+      const bb = json?.[0]?.boundingbox;
+      if (bb && bb.length === 4 && stateCityObjs.length > 0) {
+        const [south, north, west, east] = bb.map(Number);
+        for (const c of stateCityObjs) {
+          const lat = Number(c.latitude);
+          const lon = Number(c.longitude);
+          if (
+            Number.isFinite(lat) &&
+            Number.isFinite(lon) &&
+            lat >= south &&
+            lat <= north &&
+            lon >= west &&
+            lon <= east
+          ) {
+            results.add(c.name);
+            seedTowns.add(c.name);
+          }
         }
-        if (
-          poDist &&
-          !poDist.includes(normDist) &&
-          !normDist.includes(poDist)
-        ) {
-          continue;
-        }
-        const block = po.Block && po.Block !== "NA" ? po.Block.trim() : "";
-        const cleanName = (po.Name || "")
-          .replace(/\s*\([^)]*\)\s*/g, " ")
-          .replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O)\b/gi, "")
-          .trim();
-        if (block) results.add(block);
-        if (cleanName) results.add(cleanName);
       }
     }
   } catch {
     // ignore network failure
   }
 
-  if (results.size > 0) {
-    return Array.from(results).sort((a, b) => a.localeCompare(b));
-  }
-  return stateCities;
+  // 2. Query India Post for the district + seed towns inside the district in parallel
+  const queryTerms = Array.from(seedTowns).slice(0, 12);
+  await Promise.all(
+    queryTerms.map(async (term) => {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(
+          `https://api.postalpincode.in/postoffice/${encodeURIComponent(term)}`,
+          { signal: controller.signal }
+        );
+        clearTimeout(timer);
+        if (!res.ok) return;
+        const json = (await res.json()) as Array<{
+          PostOffice?: Array<{
+            Name?: string;
+            Block?: string;
+            District?: string;
+            State?: string;
+            Pincode?: string;
+          }>;
+        }>;
+        const offices = json?.[0]?.PostOffice ?? [];
+        for (const po of offices) {
+          const poDist = (po.District || "").trim().toLowerCase();
+          const poState = (po.State || "").trim().toLowerCase();
+          if (
+            trimmedState &&
+            poState &&
+            poState.replace(/&/g, "and") !==
+              trimmedState.toLowerCase().replace(/&/g, "and")
+          ) {
+            continue;
+          }
+          if (poDist && !poDist.includes(normDist) && !normDist.includes(poDist)) {
+            continue;
+          }
+          const block = po.Block && po.Block !== "NA" ? po.Block.trim() : "";
+          const cleanName = (po.Name || "")
+            .replace(/\s*\([^)]*\)\s*/g, " ")
+            .replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O)\b/gi, "")
+            .trim();
+          const pin = (po.Pincode || "").trim();
+          if (block) {
+            results.add(block);
+            if (pin && !pinByPlace[block.toLowerCase()]) pinByPlace[block.toLowerCase()] = pin;
+          }
+          if (cleanName) {
+            results.add(cleanName);
+            if (pin && !pinByPlace[cleanName.toLowerCase()]) {
+              pinByPlace[cleanName.toLowerCase()] = pin;
+            }
+          }
+        }
+      } catch {
+        // ignore network failure
+      }
+    })
+  );
+
+  const places =
+    results.size > 0
+      ? Array.from(results).sort((a, b) => a.localeCompare(b))
+      : stateCities;
+  return { places, pinByPlace };
+}
+
+export async function fetchCitiesForIndianDistrict(
+  district: string,
+  state: string
+): Promise<string[]> {
+  const { places } = await fetchCitiesForIndianDistrictWithPins(district, state);
+  return places;
 }
