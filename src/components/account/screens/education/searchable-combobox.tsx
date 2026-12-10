@@ -193,7 +193,13 @@ export function SearchableCombobox({
             </div>
           </div>
         ) : (
-          <Command>
+          <Command
+            filter={(itemValue, search) => {
+              const q = search.trim().toLowerCase();
+              if (!q) return 1;
+              return itemValue.toLowerCase().includes(q) ? 1 : 0;
+            }}
+          >
             <CommandInput
               placeholder={searchPlaceholder}
               value={searchQuery}
@@ -220,7 +226,7 @@ export function SearchableCombobox({
                       {items.map((o) => (
                         <CommandItem
                           key={o.value}
-                          value={`${o.label} ${o.value}`}
+                          value={o.label}
                           onSelect={() => handleSelect(o.value)}
                           className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                         >
@@ -241,7 +247,7 @@ export function SearchableCombobox({
                     {normalized.map((o) => (
                       <CommandItem
                         key={o.value}
-                        value={`${o.label} ${o.value}`}
+                        value={o.label}
                         onSelect={() => handleSelect(o.value)}
                         className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                       >

@@ -1035,6 +1035,9 @@ export function AccountDashboard() {
                     {group.title === "Partner Registration" && partnerCompletionPct !== null && (
                       <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                         {partnerCompletionPct}%
+                    {group.title === "Recruiter Registration" && recruiterCompletionPct !== null && (
+                      <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                        {recruiterCompletionPct}%
                       </span>
                     )}
                   </div>
@@ -1048,10 +1051,10 @@ export function AccountDashboard() {
                           type="button"
                           onClick={() => handleNavigate(item.id)}
                           className={cn(
-                            "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-all cursor-pointer",
+                            "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/40 cursor-pointer",
                             isActive
                               ? "bg-cyan-500/10 font-bold text-cyan-600 ring-1 ring-cyan-500/30 dark:text-white"
-                              : "text-muted-foreground hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white",
+                              : "text-muted-foreground hover:bg-muted/35 hover:text-foreground dark:text-slate-400 dark:hover:bg-white/[0.03] dark:hover:text-white",
                           )}
                         >
                           <span
@@ -1247,6 +1250,9 @@ export function AccountDashboard() {
                       {group.title === "Partner Registration" && partnerCompletionPct !== null && (
                         <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                           {partnerCompletionPct}%
+                      {group.title === "Recruiter Registration" && recruiterCompletionPct !== null && (
+                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                          {recruiterCompletionPct}%
                         </span>
                       )}
                     </div>
@@ -1260,10 +1266,10 @@ export function AccountDashboard() {
                             type="button"
                             onClick={() => handleNavigate(item.id)}
                             className={cn(
-                              "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-all cursor-pointer",
+                              "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/40 cursor-pointer",
                               isActive
                                 ? "bg-cyan-500/10 font-bold text-cyan-600 ring-1 ring-cyan-500/30 dark:text-white"
-                                : "text-muted-foreground hover:bg-muted hover:text-foreground dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white",
+                                : "text-muted-foreground hover:bg-muted/35 hover:text-foreground dark:text-slate-400 dark:hover:bg-white/[0.03] dark:hover:text-white",
                             )}
                           >
                             <span

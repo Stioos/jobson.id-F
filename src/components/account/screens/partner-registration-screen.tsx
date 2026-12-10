@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Briefcase, CheckCircle2, FileCheck,
+  AlertCircle, Briefcase, CheckCircle2, FileCheck, Globe,
   MapPin, Network, Star, UserRound, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -63,6 +63,18 @@ import { DeclarationsPanel } from "./shared/declarations-panel";
 import { DocumentVerificationOverview, type DocumentFilterKey } from "./shared/document-verification-overview";
 import { COUNTRIES_LIST, CountryFlag, findCountryByName } from "./university/country-flag";
 import { inferSlotKeyFromComplianceDoc, uploadPortalDocumentVersion } from "@/lib/compliance-doc-versions";
+import {
+  WORLD_COUNTRIES,
+  findWorldCountryByIso,
+  findWorldCountryByName,
+  findWorldCountryByDialCode,
+  getStatesForCountry,
+  getCitiesForCountryAndState,
+  fetchPostalCodeForCity,
+  fetchLocationByPostalCode,
+  getDistrictsForIndianState,
+  fetchCitiesForIndianDistrictWithPins,
+} from "@/lib/world-geo";
 
 export type RecruiterSectionNavId =
   | "recruiter-basic"
@@ -99,15 +111,36 @@ export type { PartnerRegModel, PartnerSectionNavId };
 type PartnerArrayKey = PartnerArrayFieldKey;
 
 function loadPartnerDraft(storageKey: string = PARTNER_DRAFT_KEY, forcedModel?: PartnerRegModel): PartnerFormState {
+  const isRecruiterDraft = forcedModel === "RECRUITMENT";
+  const baseInitial: PartnerFormState = isRecruiterDraft
+    ? { ...INITIAL_PARTNER_FORM, countryCode: "", country: "", marketingCapability: "", centreOwnership: "" }
+    : INITIAL_PARTNER_FORM;
   const applyModel = (state: PartnerFormState): PartnerFormState =>
     forcedModel ? { ...state, model: forcedModel } : state;
-  if (typeof window === "undefined") return applyModel(INITIAL_PARTNER_FORM);
+  if (typeof window === "undefined") return applyModel(baseInitial);
   try {
     const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return applyModel(INITIAL_PARTNER_FORM);
-    return applyModel(hydratePartnerForm(JSON.parse(raw) as Partial<PartnerFormState>));
+    if (!raw) return applyModel(baseInitial);
+    const parsed = JSON.parse(raw) as Partial<PartnerFormState>;
+    const hydrated = hydratePartnerForm(parsed, isRecruiterDraft);
+    if (
+      isRecruiterDraft &&
+      !hydrated.applicantName &&
+      !hydrated.businessName &&
+      !hydrated.email &&
+      !hydrated.phone
+    ) {
+      return applyModel({
+        ...hydrated,
+        countryCode: hydrated.countryCode === "+91" ? "" : hydrated.countryCode,
+        country: hydrated.country === "India" ? "" : hydrated.country,
+        marketingCapability: hydrated.marketingCapability === "MODERATE" ? "" : hydrated.marketingCapability,
+        centreOwnership: hydrated.centreOwnership === "Leased" ? "" : hydrated.centreOwnership,
+      });
+    }
+    return applyModel(hydrated);
   } catch {
-    return applyModel(INITIAL_PARTNER_FORM);
+    return applyModel(baseInitial);
   }
 }
 
@@ -126,6 +159,7 @@ export function PartnerRegistrationScreen({
 }) {
   const effectivePrefix: "partner" | "recruiter" =
     navPrefix ?? (activeSection.startsWith("recruiter-") ? "recruiter" : "partner");
+  const isRecruiter = effectivePrefix === "recruiter";
   const effectiveModel = forcedModel ?? (effectivePrefix === "recruiter" ? "RECRUITMENT" : undefined);
   const effectiveDraftKey =
     draftStorageKey ?? (effectivePrefix === "recruiter" ? RECRUITER_DRAFT_KEY : PARTNER_DRAFT_KEY);
@@ -141,6 +175,14 @@ export function PartnerRegistrationScreen({
   const [dirtySteps, setDirtySteps] = useState<Record<string, boolean>>({});
   const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
   const [submittedResult, setSubmittedResult] = useState<{ applicationNo: string; score: number; grade: string } | null>(null);
+  const [isFetchingZip, setIsFetchingZip] = useState(false);
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+  const [districtCities, setDistrictCities] = useState<string[]>([]);
+  const [districtPinMap, setDistrictPinMap] = useState<Record<string, string>>({});
+  const [pinSurroundingCities, setPinSurroundingCities] = useState<string[]>([]);
+  const [pinSurroundingLabel, setPinSurroundingLabel] = useState<string>("");
+  const [isFetchingDistrictCities, setIsFetchingDistrictCities] = useState(false);
+  const zipLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const navIdx = Math.max(0, PARTNER_NAV_ORDER.indexOf(normalizedSection));
   const currentMeta = resolvePartnerStepMeta(PARTNER_NAV_ORDER[navIdx], form.model);
@@ -376,9 +418,18 @@ export function PartnerRegistrationScreen({
   };
 
   const handleChangePreferredState = (value: string) => {
+    if (isRecruiter && form.preferredState !== value) {
+      setPinSurroundingCities([]);
+      setPinSurroundingLabel("");
+      setDistrictCities([]);
+      setDistrictPinMap({});
+    }
     setForm((prev) => {
-      const allowedDistricts = getDistrictsForState(value);
+      const allowedDistricts = isRecruiter
+        ? getDistrictsForIndianState(value)
+        : getDistrictsForState(value);
       const keepDistrict = allowedDistricts.includes(prev.district);
+      const stateChanged = prev.preferredState !== value;
       return {
         ...prev,
         preferredState: value,
@@ -918,7 +969,7 @@ export function PartnerRegistrationScreen({
                   <Input
                     id="p-custom-designation"
                     className={regInputCls}
-                    placeholder="e.g. Vice President — Strategic Alliances"
+                    placeholder={isRecruiter ? "Enter Custom designation" : "e.g. Vice President — Strategic Alliances"}
                     value={form.customApplicantDesignation}
                     onChange={(e) => setField("customApplicantDesignation", e.target.value)}
                   />
@@ -943,7 +994,7 @@ export function PartnerRegistrationScreen({
                   <Input
                     id="p-custom-btype"
                     className={regInputCls}
-                    placeholder="e.g. Co-operative Society / Government Undertaking"
+                    placeholder={isRecruiter ? "Enter Custom business type" : "e.g. Co-operative Society / Government Undertaking"}
                     value={form.customBusinessType}
                     onChange={(e) => setField("customBusinessType", e.target.value)}
                   />
@@ -1059,6 +1110,16 @@ export function PartnerRegistrationScreen({
               <RegistrationField label="LinkedIn / company profile URL (optional)" error={showError("linkedinUrl")} htmlFor="p-linkedin">
                 <Input id="p-linkedin" type="url" className={regInputCls} placeholder="Enter your LinkedIn / company profile URL" value={form.linkedinUrl} onChange={(e) => setField("linkedinUrl", e.target.value)} />
               </RegistrationField>
+              {!isRecruiter && (
+                <>
+                  <RegistrationField label="GSTIN / Tax Registration No. (optional)" htmlFor="p-gstin">
+                    <Input id="p-gstin" className={cn(regInputCls, "uppercase")} placeholder="e.g. 33AABCU9603R1ZM" value={form.gstin} onChange={(e) => setField("gstin", e.target.value)} />
+                  </RegistrationField>
+                  <RegistrationField label="Company PAN / Incorporation ID (optional)" htmlFor="p-pan">
+                    <Input id="p-pan" className={cn(regInputCls, "uppercase")} placeholder="e.g. AABCU9603R" value={form.panNumber} onChange={(e) => setField("panNumber", e.target.value)} />
+                  </RegistrationField>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1187,7 +1248,7 @@ export function PartnerRegistrationScreen({
               id="p-summary"
               rows={3}
               className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-              placeholder="Brief overview of your flagship offerings, institutional tie-ups, or regional reputation..."
+              placeholder={isRecruiter ? "Enter Company overview" : "Brief overview of your flagship offerings, institutional tie-ups, or regional reputation..."}
               value={form.companySummary}
               onChange={(e) => setField("companySummary", e.target.value)}
             />
@@ -1242,7 +1303,7 @@ export function PartnerRegistrationScreen({
                 type="number"
                 min={0}
                 className={regInputCls}
-                placeholder="e.g. 500000"
+                placeholder={isRecruiter ? "Enter Estimated annual budget" : "e.g. 500000"}
                 value={form.expectedMonthlyRevenue}
                 onChange={(e) => setField("expectedMonthlyRevenue", e.target.value)}
               />
@@ -1254,7 +1315,7 @@ export function PartnerRegistrationScreen({
                   type="number"
                   min={0}
                   className={regInputCls}
-                  placeholder="e.g. 25"
+                  placeholder={isRecruiter ? "Enter Expected monthly enrollments / placements" : "e.g. 25"}
                   value={form.expectedStudents}
                   onChange={(e) => setField("expectedStudents", e.target.value)}
                 />
@@ -1290,6 +1351,28 @@ export function PartnerRegistrationScreen({
                 3+ Months Working Capital Available
               </RegistrationCheckTile>
             </div>
+            {isRecruiter && (
+              <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
+                <RegistrationField label="GSTIN / Tax Registration No. (optional)" htmlFor="p-fin-gstin">
+                  <Input
+                    id="p-fin-gstin"
+                    className={cn(regInputCls, "uppercase placeholder:normal-case")}
+                    placeholder="Enter GSTIN / Tax Registration No."
+                    value={form.gstin}
+                    onChange={(e) => setField("gstin", e.target.value)}
+                  />
+                </RegistrationField>
+                <RegistrationField label="Company PAN / Incorporation ID (optional)" htmlFor="p-fin-pan">
+                  <Input
+                    id="p-fin-pan"
+                    className={cn(regInputCls, "uppercase placeholder:normal-case")}
+                    placeholder="Enter Company PAN / Incorporation ID"
+                    value={form.panNumber}
+                    onChange={(e) => setField("panNumber", e.target.value)}
+                  />
+                </RegistrationField>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1340,6 +1423,48 @@ export function PartnerRegistrationScreen({
                 manualEntryPlaceholder="Enter district name"
               />
             </RegistrationField>
+            {showTerritoryDistrict && (
+              <RegistrationField
+                label="District"
+                hint={stateDistrictOptions.length > 0 ? `Showing districts in ${form.preferredState}` : undefined}
+                htmlFor="p-district"
+              >
+                <SearchableCombobox
+                  options={stateDistrictOptions}
+                  value={form.district}
+                  onChange={(v) => {
+                    if (isRecruiter) {
+                      if (form.district !== v) {
+                        setDistrictCities([]);
+                        setDistrictPinMap({});
+                        setPinSurroundingCities([]);
+                        setPinSurroundingLabel("");
+                      }
+                      setForm((prev) => ({
+                        ...prev,
+                        district: v,
+                        preferredCity: prev.district !== v ? "" : prev.preferredCity,
+                        pinCodes: prev.district !== v ? "" : prev.pinCodes,
+                      }));
+                      markStepDirty();
+                    } else {
+                      setField("district", v);
+                    }
+                  }}
+                  placeholder={
+                    isRecruiter
+                      ? (form.preferredState ? "Select district" : "Select State first")
+                      : (form.preferredState ? "Select or enter district" : "Select state first or type district")
+                  }
+                  searchPlaceholder="Search district..."
+                  emptyText="Type a custom district below if not listed."
+                  showSearchIcon
+                  disabled={isRecruiter && !form.preferredState}
+                  allowManualEntry={!isRecruiter}
+                  manualEntryPlaceholder="Enter district name"
+                />
+              </RegistrationField>
+            )}
             <RegistrationField label="Preferred City" required error={showError("preferredCity")} htmlFor="p-pcity">
               <SearchableCombobox
                 options={stateCityOptions}
@@ -1352,7 +1477,7 @@ export function PartnerRegistrationScreen({
               />
             </RegistrationField>
             <RegistrationField
-              label="Target PIN Codes"
+              label={isRecruiter ? "Target ZIP / PIN Code" : "Target PIN Codes"}
               error={showError("pinCodes")}
               hint={pinNotFound ? "Pincode not found" : undefined}
               htmlFor="p-pins"
@@ -1365,6 +1490,16 @@ export function PartnerRegistrationScreen({
                   value={form.pinCodes}
                   onChange={(e) => handlePinCodesChange(e.target.value)}
                 />
+                {isRecruiter && form.pinCodes.trim().length >= 3 && selectedWorldCountry && (
+                  <button
+                    type="button"
+                    disabled={isFetchingLocation}
+                    onClick={() => void runPostalLocationLookup(form.pinCodes, true)}
+                    className="shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 text-[11px] font-medium text-cyan-700 hover:bg-cyan-500/20 disabled:opacity-50 dark:text-cyan-300 cursor-pointer"
+                  >
+                    {isFetchingLocation ? "Fetching..." : "Fetch Location"}
+                  </button>
+                )}
                 {suggestedPinHint && form.pinCodes !== suggestedPinHint && (
                   <button
                     type="button"
@@ -1407,7 +1542,7 @@ export function PartnerRegistrationScreen({
               <Input
                 id="p-tmarket"
                 className={regInputCls}
-                placeholder="e.g. Engineering colleges + early-career tech professionals"
+                placeholder={isRecruiter ? "Enter Target market" : "e.g. Engineering colleges + early-career tech professionals"}
                 value={form.model === "CENTRE" || form.model === "RECRUITMENT" ? form.targetMarket : form.territoryAudience}
                 onChange={(e) =>
                   setField(
@@ -1612,7 +1747,7 @@ export function PartnerRegistrationScreen({
                         uploadInputId={`ptn-doc-input-${req.id.replace(/[^a-z0-9]/gi, "-")}`}
                         error={showError(`docreq-${req.id}`)}
                         onToggleReady={() => toggleArrayField("documents", req.id)}
-                        onUploadComplete={(meta) => handleUploadComplete(req.id, meta)}
+                        onUploadComplete={(meta, file) => handleUploadComplete(req.id, meta, file)}
                         onRemoveUpload={() => handleRemoveUpload(req.id)}
                       />
                     ))}

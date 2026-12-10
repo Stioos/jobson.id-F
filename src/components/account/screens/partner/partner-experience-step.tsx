@@ -353,7 +353,7 @@ export function PartnerExperienceStep({
             <Input
               id="p-custom-exp-area"
               className={regInputCls}
-              placeholder="e.g. Aerospace & Defense Recruitment, Maritime Staffing, ESG Advisory"
+              placeholder={form.model === "RECRUITMENT" ? "Enter Custom experience category" : "e.g. Aerospace & Defense Recruitment, Maritime Staffing, ESG Advisory"}
               value={form.customExperienceArea}
               onChange={(e) => setField("customExperienceArea", e.target.value)}
             />
@@ -422,7 +422,7 @@ export function PartnerExperienceStep({
                           min={0}
                           max={60}
                           step="0.5"
-                          placeholder="e.g. 4"
+                          placeholder={form.model === "RECRUITMENT" ? "Enter Years" : "e.g. 4"}
                           value={entry.years}
                           onChange={(e) => updateDomainDetail(area, { years: e.target.value })}
                           className={cn(regInputCls, "h-9 pr-11 text-xs sm:text-sm")}
@@ -559,7 +559,7 @@ export function PartnerExperienceStep({
               <Input
                 id="p-prev-brand"
                 className={regInputCls}
-                placeholder="e.g. NIIT / Aptech / AWS Partner"
+                placeholder={form.model === "RECRUITMENT" ? "Enter Previous franchise / partner brand" : "e.g. NIIT / Aptech / AWS Partner"}
                 value={form.previousBrandReference}
                 onChange={(e) => setField("previousBrandReference", e.target.value)}
               />
@@ -568,7 +568,7 @@ export function PartnerExperienceStep({
               <Input
                 id="p-prev-yrs"
                 className={regInputCls}
-                placeholder="e.g. 2020–2024 (4 years)"
+                placeholder={form.model === "RECRUITMENT" ? "Enter Years operated" : "e.g. 2020–2024 (4 years)"}
                 value={form.previousFranchiseYears}
                 onChange={(e) => setField("previousFranchiseYears", e.target.value)}
               />
@@ -577,7 +577,7 @@ export function PartnerExperienceStep({
               <Input
                 id="p-prev-city"
                 className={regInputCls}
-                placeholder="e.g. Chennai"
+                placeholder={form.model === "RECRUITMENT" ? "Enter City / location" : "e.g. Chennai"}
                 value={form.previousFranchiseCity}
                 onChange={(e) => setField("previousFranchiseCity", e.target.value)}
               />
@@ -593,7 +593,7 @@ export function PartnerExperienceStep({
             id="p-achievements"
             rows={3}
             className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-            placeholder="Highlight key placement metrics, scale milestones or cohorts delivered..."
+            placeholder={form.model === "RECRUITMENT" ? "Enter Key Milestones" : "Highlight key placement metrics, scale milestones or cohorts delivered..."}
             value={form.notableAchievements}
             onChange={(e) => setField("notableAchievements", e.target.value)}
           />
@@ -603,7 +603,7 @@ export function PartnerExperienceStep({
             id="p-awards"
             rows={3}
             className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-            placeholder="Share industry awards, partner excellence honors or accreditations..."
+            placeholder={form.model === "RECRUITMENT" ? "Enter Awards & Recognition" : "Share industry awards, partner excellence honors or accreditations..."}
             value={form.awardsRecognition}
             onChange={(e) => setField("awardsRecognition", e.target.value)}
           />
@@ -613,7 +613,7 @@ export function PartnerExperienceStep({
             id="p-clients"
             rows={3}
             className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-            placeholder="List marquee enterprise, university or institutional clients..."
+            placeholder={form.model === "RECRUITMENT" ? "Enter Notable Clients" : "List marquee enterprise, university or institutional clients..."}
             value={form.notableClients}
             onChange={(e) => setField("notableClients", e.target.value)}
           />
@@ -623,7 +623,7 @@ export function PartnerExperienceStep({
             id="p-prev-partnerships"
             rows={3}
             className="rounded-xl bg-background/70 dark:border-white/10 dark:bg-slate-950/60"
-            placeholder="Describe prior EdTech, OEM, NSDC or corporate alliances..."
+            placeholder={form.model === "RECRUITMENT" ? "Enter Previous Partnerships" : "Describe prior EdTech, OEM, NSDC or corporate alliances..."}
             value={form.previousPartnerships}
             onChange={(e) => setField("previousPartnerships", e.target.value)}
           />

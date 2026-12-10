@@ -182,7 +182,7 @@ export function RecruiterAIMatchScoring() {
                   <CardContent className="p-4">
                     <div className="flex items-start gap-4">
                       <ScoreRing score={c.overallScore} />
-                      <AvatarLogo name={c.name} color={c.avatarColor} className="h-10 w-10 hidden sm:flex" />
+                      <AvatarLogo text={c.name} className="h-10 w-10 hidden sm:flex" />
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-semibold truncate">{c.name}</p>
