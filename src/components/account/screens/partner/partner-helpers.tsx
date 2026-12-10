@@ -50,7 +50,6 @@ export function MultiTagCombobox({
         onChange={onToggle}
         selectedValues={selectedValues}
         keepOpenOnSelect
-        showSearchIcon
         placeholder={placeholder}
         searchPlaceholder={searchPlaceholder ?? placeholder}
         allowManualEntry={allowManualEntry}

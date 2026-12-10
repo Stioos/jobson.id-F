@@ -11,9 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   INDIAN_STATES,
+  fetchCitiesForState,
+  fetchStatesForCountry,
+  getCitiesForDistrict,
   getCitiesForState,
   getDistrictsForState,
+  getStatesForCountry,
   getSuggestedPinForCity,
+  lookupPinLocation,
+  matchCanonicalDistrict,
+  matchCanonicalState,
 } from "@/lib/partner-geo-options";
 import {
   TRACK_INDUSTRY_RECOMMENDATIONS,
@@ -40,7 +47,6 @@ import {
   normalizeOwnershipValue, resolvePartnerStepMeta, validatePartnerStep,
   type PartnerFormState, type PartnerRegModel, type PartnerSectionNavId, type UploadedPartnerDoc,
 } from "@/lib/partner-registration";
-import { COUNTRY_CODES } from "@/lib/university-registration";
 import { SearchableCombobox } from "./education/searchable-combobox";
 import { IndustrySuggestionBanner, MultiTagCombobox, PartnerDocumentRow } from "./partner/partner-helpers";
 import { PartnerDocumentsView } from "./partner/partner-documents-view";
@@ -82,6 +88,23 @@ export type RecruiterSectionNavId =
   | "recruiter-review";
 
 export const RECRUITER_DRAFT_KEY = "jobsonn_recruiter_reg_v1";
+
+const PHONE_COUNTRY_OPTIONS = (() => {
+  const byDial = new Map<string, { iso: string; names: string[] }>();
+  for (const c of COUNTRIES_LIST) {
+    const entry = byDial.get(c.dialCode);
+    if (entry) {
+      entry.names.push(c.name);
+    } else {
+      byDial.set(c.dialCode, { iso: c.iso, names: [c.name] });
+    }
+  }
+  return Array.from(byDial.entries()).map(([dialCode, { iso, names }]) => ({
+    value: dialCode,
+    label: `${dialCode} (${names.join(" / ")})`,
+    icon: <CountryFlag iso={iso} className="h-3.5 w-5" />,
+  }));
+})();
 
 export type { PartnerRegModel, PartnerSectionNavId };
 
@@ -145,6 +168,10 @@ export function PartnerRegistrationScreen({
   const [form, setForm] = useState<PartnerFormState>(() =>
     loadPartnerDraft(effectiveDraftKey, effectiveModel)
   );
+  const [dynamicStatesByCountry, setDynamicStatesByCountry] = useState<Record<string, string[]>>({});
+  const [dynamicCitiesByState, setDynamicCitiesByState] = useState<Record<string, string[]>>({});
+  const [pinNotFound, setPinNotFound] = useState(false);
+  const pinLookupAbortRef = useRef<AbortController | null>(null);
   const [dirtySteps, setDirtySteps] = useState<Record<string, boolean>>({});
   const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
   const [submittedResult, setSubmittedResult] = useState<{ applicationNo: string; score: number; grade: string } | null>(null);
@@ -175,6 +202,44 @@ export function PartnerRegistrationScreen({
       // ignore quota failures
     }
   }, [effectiveDraftKey, form]);
+
+  useEffect(() => {
+    const targets = [form.country, form.preferredCountry || form.country || "India"]
+      .map((c) => c.trim())
+      .filter((c) => c && getStatesForCountry(c).length === 0);
+    if (targets.length === 0) return;
+    let cancelled = false;
+    for (const country of Array.from(new Set(targets))) {
+      fetchStatesForCountry(country).then((states) => {
+        if (cancelled || states.length === 0) return;
+        setDynamicStatesByCountry((prev) =>
+          prev[country.toLowerCase()] ? prev : { ...prev, [country.toLowerCase()]: states }
+        );
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [form.country, form.preferredCountry]);
+
+  useEffect(() => {
+    const pairs = [
+      { country: form.country.trim(), state: form.state.trim() },
+      { country: (form.preferredCountry || form.country || "India").trim(), state: form.preferredState.trim() },
+    ].filter((p) => p.country && p.state && p.country.toLowerCase() !== "india");
+    if (pairs.length === 0) return;
+    let cancelled = false;
+    for (const { country, state } of pairs) {
+      const cacheKey = `${country.toLowerCase()}::${state.toLowerCase()}`;
+      fetchCitiesForState(country, state).then((cities) => {
+        if (cancelled || cities.length === 0) return;
+        setDynamicCitiesByState((prev) => (prev[cacheKey] ? prev : { ...prev, [cacheKey]: cities }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [form.country, form.state, form.preferredCountry, form.preferredState]);
 
   const markStepDirty = (stepId: string = currentMeta.stepId) => {
     setDirtySteps((prev) => (prev[stepId] ? prev : { ...prev, [stepId]: true }));
@@ -211,64 +276,26 @@ export function PartnerRegistrationScreen({
   };
 
   const handleCountryChange = (countryName: string) => {
-    if (isRecruiter) {
-      const matched = findWorldCountryByName(countryName);
-      const nextName = matched?.name ?? countryName;
-      if (form.country !== nextName) {
-        setPinSurroundingCities([]);
-        setPinSurroundingLabel("");
-        setDistrictCities([]);
-        setDistrictPinMap({});
-      }
-      setForm((prev) => {
-        const changed = prev.country !== nextName;
-        return {
-          ...prev,
-          country: nextName,
-          countryCode: matched?.dialCode ?? prev.countryCode,
-          state: changed ? "" : prev.state,
-          city: changed ? "" : prev.city,
-          preferredState: changed ? "" : prev.preferredState,
-          district: changed ? "" : prev.district,
-          preferredCity: changed ? "" : prev.preferredCity,
-          pinCodes: changed ? "" : prev.pinCodes,
-          additionalTargetCities: changed ? [] : prev.additionalTargetCities,
-        };
-      });
-      markStepDirty();
-      return;
-    }
-    const matched = findCountryByName(countryName);
     setForm((prev) => ({
       ...prev,
       country: countryName,
-      countryCode: matched?.dialCode ?? prev.countryCode,
+      state: prev.country !== countryName ? "" : prev.state,
+      city: prev.country !== countryName ? "" : prev.city,
     }));
     markStepDirty();
   };
 
-  const handlePhoneCountrySelect = (isoCode: string) => {
-    const matched = findWorldCountryByIso(isoCode);
-    if (!matched) return;
-    if (form.country !== matched.name) {
-      setPinSurroundingCities([]);
-      setPinSurroundingLabel("");
-      setDistrictCities([]);
-      setDistrictPinMap({});
-    }
+  const handleCountryCodeChange = (dialCode: string) => {
+    const matched = COUNTRIES_LIST.find((c) => c.dialCode === dialCode);
     setForm((prev) => {
-      const changed = prev.country !== matched.name;
+      const nextCountry = matched ? matched.name : prev.country;
+      const changed = nextCountry !== prev.country;
       return {
         ...prev,
-        countryCode: matched.dialCode,
-        country: matched.name,
+        countryCode: dialCode,
+        country: nextCountry,
         state: changed ? "" : prev.state,
         city: changed ? "" : prev.city,
-        preferredState: changed ? "" : prev.preferredState,
-        district: changed ? "" : prev.district,
-        preferredCity: changed ? "" : prev.preferredCity,
-        pinCodes: changed ? "" : prev.pinCodes,
-        additionalTargetCities: changed ? [] : prev.additionalTargetCities,
       };
     });
     markStepDirty();
@@ -374,6 +401,22 @@ export function PartnerRegistrationScreen({
     markStepDirty();
   };
 
+  const handleChangePreferredCountry = (countryName: string) => {
+    setPinNotFound(false);
+    setForm((prev) => {
+      const changed = (prev.preferredCountry || "India") !== countryName;
+      return {
+        ...prev,
+        preferredCountry: countryName,
+        preferredState: changed ? "" : prev.preferredState,
+        district: changed ? "" : prev.district,
+        preferredCity: changed ? "" : prev.preferredCity,
+        pinCodes: changed ? "" : prev.pinCodes,
+      };
+    });
+    markStepDirty();
+  };
+
   const handleChangePreferredState = (value: string) => {
     if (isRecruiter && form.preferredState !== value) {
       setPinSurroundingCities([]);
@@ -391,99 +434,219 @@ export function PartnerRegistrationScreen({
         ...prev,
         preferredState: value,
         district: keepDistrict ? prev.district : "",
-        preferredCity: isRecruiter && stateChanged ? "" : prev.preferredCity,
-        pinCodes: isRecruiter && stateChanged ? "" : prev.pinCodes,
+        preferredCity: keepDistrict ? prev.preferredCity : "",
+        pinCodes: keepDistrict ? prev.pinCodes : "",
       };
     });
     markStepDirty();
   };
 
-  const handleSelectTerritoryCity = async (cityName: string) => {
+  const handleChangeDistrict = (value: string) => {
+    setForm((prev) => {
+      const allowedCities = getCitiesForDistrict(value);
+      const keepCity = allowedCities.some((c) => c.toLowerCase() === prev.preferredCity.trim().toLowerCase());
+      return {
+        ...prev,
+        district: value,
+        preferredCity: keepCity ? prev.preferredCity : "",
+        pinCodes: keepCity ? prev.pinCodes : "",
+      };
+    });
+    markStepDirty();
+  };
+
+  const handleChangePreferredCity = (city: string) => {
+    const activeCountry = form.preferredCountry || form.country || "India";
+    const suggested = activeCountry === "India" ? getSuggestedPinForCity(city) : null;
     setForm((prev) => ({
       ...prev,
-      preferredCity: cityName,
-      pinCodes: prev.preferredCity !== cityName ? "" : prev.pinCodes,
+      preferredCity: city,
+      pinCodes: suggested ?? prev.pinCodes,
     }));
     markStepDirty();
-    if (!isRecruiter || !cityName.trim()) return;
-    const cachedPin = districtPinMap[cityName.trim().toLowerCase()];
-    if (cachedPin) {
-      setForm((prev) =>
-        prev.preferredCity === cityName ? { ...prev, pinCodes: cachedPin } : prev
-      );
-      return;
-    }
-    setIsFetchingZip(true);
-    const fetchedZip = await fetchPostalCodeForCity(
-      cityName,
-      form.preferredState,
-      form.country,
-      selectedWorldCountry?.isoCode || ""
-    );
-    setIsFetchingZip(false);
-    if (fetchedZip) {
-      setForm((prev) =>
-        prev.preferredCity === cityName ? { ...prev, pinCodes: fetchedZip } : prev
-      );
-    }
-  };
 
-  const runPostalLocationLookup = async (pinValue: string, showToastOnMiss = false) => {
-    if (!isRecruiter || !selectedWorldCountry) return;
-    const trimmed = pinValue.trim();
-    if (!trimmed) return;
-    setIsFetchingLocation(true);
-    const result = await fetchLocationByPostalCode(
-      trimmed,
-      form.country,
-      selectedWorldCountry.isoCode
-    );
-    setIsFetchingLocation(false);
-    if (result) {
-      const surrounding = result.cities && result.cities.length > 0
-        ? result.cities
-        : result.city
-          ? [result.city]
-          : [];
-      setPinSurroundingCities(surrounding);
-      setPinSurroundingLabel(trimmed);
-      if (surrounding.length > 0) {
-        setDistrictCities((prev) =>
-          Array.from(new Set([...prev, ...surrounding])).sort((a, b) => a.localeCompare(b))
-        );
+    if (!suggested && city.trim()) {
+      pinLookupAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      pinLookupAbortRef.current = ctrl;
+      if (activeCountry === "India") {
+        const targetState = form.preferredState.trim().toLowerCase();
+        const targetDistrict = form.district.trim().toLowerCase();
+        const cleanDistrict = targetDistrict.replace(/\s*\([^)]*\)/g, "").trim();
+        fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(city.trim())}`, { signal: ctrl.signal })
+          .then((r) => r.json())
+          .then((data: Array<{ Status?: string; PostOffice?: Array<{ Name?: string; BranchType?: string; State?: string; District?: string; Pincode?: string }> }>) => {
+            const list = data?.[0]?.Status === "Success" ? data[0].PostOffice : undefined;
+            if (!list?.length) return;
+            const matchesDistrict = (po: { State?: string; District?: string }) => {
+              if (!targetDistrict || !po.District) return false;
+              const dNorm = po.District.trim().toLowerCase();
+              const canonical = matchCanonicalDistrict(po.State || form.preferredState, po.District).toLowerCase();
+              return (
+                canonical === targetDistrict ||
+                dNorm === targetDistrict ||
+                dNorm === cleanDistrict ||
+                dNorm.includes(cleanDistrict) ||
+                cleanDistrict.includes(dNorm)
+              );
+            };
+            const matchesState = (po: { State?: string }) => !targetState || po.State?.toLowerCase() === targetState;
+            const byStateAndDist = list.filter((po) => po.Pincode && matchesState(po) && matchesDistrict(po));
+            const pool = byStateAndDist.length > 0 ? byStateAndDist : list.filter((po) => po.Pincode && matchesState(po));
+            const cityNorm = city.trim().toLowerCase();
+            const match =
+              pool.find((po) => po.Name?.toLowerCase() === cityNorm && po.BranchType !== "Branch Post Office") ??
+              pool.find((po) => po.Name?.toLowerCase() === cityNorm) ??
+              pool.find((po) => po.BranchType === "Head Post Office" || po.BranchType === "Sub Post Office") ??
+              pool[0] ??
+              list.find((po) => po.Pincode);
+            if (match?.Pincode) {
+              setForm((prev) => (prev.preferredCity === city ? { ...prev, pinCodes: match.Pincode! } : prev));
+            }
+          })
+          .catch(() => {
+            // Offline or aborted; user can still enter PIN manually.
+          });
+      } else {
+        const query = [city.trim(), form.preferredState.trim(), activeCountry].filter(Boolean).join(", ");
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q=${encodeURIComponent(query)}`, {
+          signal: ctrl.signal,
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: Array<{ address?: { postcode?: string } }> | null) => {
+            const postcode = data?.[0]?.address?.postcode?.split(";")[0]?.trim();
+            if (postcode) {
+              setForm((prev) => (prev.preferredCity === city ? { ...prev, pinCodes: postcode } : prev));
+            }
+          })
+          .catch(() => {
+            // Ignore offline/aborted postal lookup.
+          });
       }
-      setForm((prev) => ({
-        ...prev,
-        preferredState: result.state || prev.preferredState,
-        district:
-          selectedWorldCountry.isoCode === "IN"
-            ? (result.district || prev.district)
-            : "",
-        preferredCity: result.city || prev.preferredCity,
-      }));
-      markStepDirty();
-    } else if (showToastOnMiss) {
-      toast.info(`No location found for "${trimmed}" in ${form.country}.`);
     }
   };
 
-  const handleTerritoryPinChange = (rawVal: string) => {
-    setField("pinCodes", rawVal);
-    if (!isRecruiter || !selectedWorldCountry) return;
-    if (zipLookupTimerRef.current) clearTimeout(zipLookupTimerRef.current);
-    const trimmed = rawVal.trim();
-    // Skip range or comma-separated multi-PIN lists
-    if (!trimmed || trimmed.includes(",") || (selectedWorldCountry.isoCode === "IN" && trimmed.includes("-"))) {
-      return;
+  const handlePinCodesChange = (value: string) => {
+    setField("pinCodes", value);
+    setPinNotFound(false);
+    const firstToken = value.split(/[,\s-]+/).map((t) => t.trim()).find(Boolean) ?? "";
+    if (!firstToken || firstToken.length < 3) return;
+
+    const activeCountry = form.preferredCountry || form.country || "India";
+    const countryMeta = findCountryByName(activeCountry);
+
+    pinLookupAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    pinLookupAbortRef.current = ctrl;
+
+    const resolveViaNominatim = (postal: string) => {
+      fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&postalcode=${encodeURIComponent(postal)}`, {
+        signal: ctrl.signal,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: Array<{ address?: { country?: string; country_code?: string; state?: string; state_district?: string; county?: string; city?: string; town?: string; village?: string } }> | null) => {
+          const addr = data?.[0]?.address;
+          if (!addr) {
+            setPinNotFound(true);
+            return;
+          }
+          const matchedCountry = addr.country_code
+            ? COUNTRIES_LIST.find((c) => c.iso.toLowerCase() === addr.country_code!.toLowerCase())?.name
+            : undefined;
+          const nextCountry = matchedCountry || addr.country || "";
+          const rawState = addr.state || "";
+          const nextState = nextCountry === "India" ? matchCanonicalState(rawState) : rawState;
+          const rawDistrict = addr.state_district || addr.county || "";
+          const nextDistrict = nextCountry === "India" ? matchCanonicalDistrict(nextState, rawDistrict) : rawDistrict;
+          const nextCity = addr.city || addr.town || addr.village || "";
+          setForm((prev) => {
+            const countryChanged = Boolean(nextCountry && nextCountry !== prev.preferredCountry);
+            return {
+              ...prev,
+              preferredCountry: nextCountry || prev.preferredCountry,
+              preferredState: countryChanged ? nextState : (nextState || prev.preferredState),
+              district: countryChanged ? nextDistrict : (nextDistrict || prev.district),
+              preferredCity: countryChanged ? nextCity : (nextCity || prev.preferredCity),
+            };
+          });
+        })
+        .catch(() => {
+          // Ignore offline/aborted postal lookup.
+        });
+    };
+
+    const resolveViaZippopotam = (iso: string, postal: string, fallbackToNominatim: boolean) => {
+      fetch(`https://api.zippopotam.us/${iso.toLowerCase()}/${encodeURIComponent(postal)}`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { country?: string; "country abbreviation"?: string; places?: Array<{ state?: string; "place name"?: string }> } | null) => {
+          const place = data?.places?.[0];
+          if (!place) {
+            if (fallbackToNominatim) resolveViaNominatim(postal);
+            else setPinNotFound(true);
+            return;
+          }
+          const abbr = data?.["country abbreviation"]?.toLowerCase();
+          const matchedCountry = abbr ? COUNTRIES_LIST.find((c) => c.iso.toLowerCase() === abbr)?.name : undefined;
+          const nextCountry = matchedCountry || data?.country || "";
+          setForm((prev) => {
+            const countryChanged = Boolean(nextCountry && nextCountry !== prev.preferredCountry);
+            return {
+              ...prev,
+              preferredCountry: nextCountry || prev.preferredCountry,
+              preferredState: countryChanged ? (place.state || "") : (place.state || prev.preferredState),
+              district: "",
+              preferredCity: countryChanged ? (place["place name"] || "") : (place["place name"] || prev.preferredCity),
+            };
+          });
+        })
+        .catch(() => {
+          if (fallbackToNominatim) resolveViaNominatim(postal);
+        });
+    };
+
+    if (/^\d{6}$/.test(firstToken)) {
+      const local = lookupPinLocation(firstToken);
+      if (local) {
+        setForm((prev) => ({
+          ...prev,
+          pinCodes: value,
+          preferredCountry: "India",
+          preferredState: local.state,
+          district: local.district,
+          preferredCity: local.city,
+        }));
+      }
+      fetch(`https://api.postalpincode.in/pincode/${firstToken}`, { signal: ctrl.signal })
+        .then((r) => r.json())
+        .then((data: Array<{ Status?: string; PostOffice?: Array<{ State?: string; District?: string; Block?: string; Name?: string }> }>) => {
+          const po = data?.[0]?.Status === "Success" ? data[0].PostOffice?.[0] : undefined;
+          if (!po?.State) {
+            if (!local) resolveViaNominatim(firstToken);
+            return;
+          }
+          const state = matchCanonicalState(po.State);
+          const district = matchCanonicalDistrict(state, po.District || "");
+          const city = (po.Block && po.Block !== "NA" ? po.Block : po.Name) || "";
+          setForm((prev) => ({
+            ...prev,
+            preferredCountry: "India",
+            preferredState: state || prev.preferredState,
+            district: district || prev.district,
+            preferredCity: city || prev.preferredCity,
+          }));
+        })
+        .catch(() => {
+          if (!local) resolveViaNominatim(firstToken);
+        });
+    } else if (/^[a-z0-9]{3,10}$/i.test(firstToken)) {
+      if (countryMeta?.iso && countryMeta.iso !== "IN") {
+        resolveViaZippopotam(countryMeta.iso, firstToken, true);
+      } else if (/^\d{5}$/.test(firstToken)) {
+        resolveViaZippopotam("us", firstToken, true);
+      } else {
+        resolveViaNominatim(firstToken);
+      }
     }
-    const ready =
-      selectedWorldCountry.isoCode === "IN"
-        ? /^\d{6}$/.test(trimmed)
-        : trimmed.length >= 3;
-    if (!ready) return;
-    zipLookupTimerRef.current = setTimeout(() => {
-      void runPostalLocationLookup(trimmed, false);
-    }, 500);
   };
 
   const handleApplyTrackRecommendations = () => {
@@ -648,26 +811,15 @@ export function PartnerRegistrationScreen({
   const ownershipLabel = OWNERSHIP_OPTIONS.find((o) => o.value === normalizedOwnership)?.label ?? normalizedOwnership;
   const marketingLabel = formatMarketingLabel(form.marketingCapability);
   const modelLabel = PARTNER_MODEL_OPTIONS.find((m) => m.value === form.model)?.label ?? form.model;
-  const matchedCountry = findCountryByName(form.country);
-  const selectedWorldCountry = useMemo(
-    () =>
-      isRecruiter
-        ? findWorldCountryByName(form.country) ||
-          findWorldCountryByDialCode(form.countryCode, form.country)
-        : undefined,
-    [isRecruiter, form.country, form.countryCode]
-  );
-  const worldStates = useMemo(
-    () => (isRecruiter ? getStatesForCountry(selectedWorldCountry?.isoCode) : []),
-    [isRecruiter, selectedWorldCountry?.isoCode]
-  );
-  const worldCities = useMemo(
-    () =>
-      isRecruiter
-        ? getCitiesForCountryAndState(selectedWorldCountry?.isoCode, form.state)
-        : [],
-    [isRecruiter, selectedWorldCountry?.isoCode, form.state]
-  );
+  const localBasicStates = getStatesForCountry(form.country);
+  const countryStateOptions =
+    localBasicStates.length > 0
+      ? localBasicStates
+      : (dynamicStatesByCountry[form.country.trim().toLowerCase()] ?? []);
+  const basicCityOptions =
+    form.country.trim().toLowerCase() === "india"
+      ? getCitiesForState(form.state)
+      : (dynamicCitiesByState[`${form.country.trim().toLowerCase()}::${form.state.trim().toLowerCase()}`] ?? []);
   const completion = computePartnerCompletion(form);
   const estimatedScore = computePartnerScore(form);
   const industrySuggestions = getIndustryCrossPageSuggestions(
@@ -675,71 +827,21 @@ export function PartnerRegistrationScreen({
     form.businessServiceCategory,
     form.industryDomain
   );
-  const stateDistrictOptions = isRecruiter
-    ? (selectedWorldCountry?.isoCode === "IN" ? getDistrictsForIndianState(form.preferredState) : [])
-    : getDistrictsForState(form.preferredState);
-  const showTerritoryDistrict = isRecruiter
-    ? selectedWorldCountry?.isoCode === "IN"
-    : true;
-
-  useEffect(() => {
-    if (!isRecruiter || selectedWorldCountry?.isoCode !== "IN" || !form.district.trim()) {
-      setDistrictCities([]);
-      setDistrictPinMap({});
-      setIsFetchingDistrictCities(false);
-      return;
-    }
-    let cancelled = false;
-    setIsFetchingDistrictCities(true);
-    void fetchCitiesForIndianDistrictWithPins(form.district, form.preferredState).then(({ places, pinByPlace }) => {
-      if (cancelled) return;
-      setDistrictCities((prev) =>
-        Array.from(new Set([...prev, ...places])).sort((a, b) => a.localeCompare(b))
-      );
-      setDistrictPinMap((prev) => ({ ...prev, ...pinByPlace }));
-      setIsFetchingDistrictCities(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isRecruiter, selectedWorldCountry?.isoCode, form.district, form.preferredState]);
-
-  const territoryCityOptions = useMemo(() => {
-    if (!isRecruiter) {
-      return Array.from(new Set([...getCitiesForState(form.preferredState), ...COMMON_CITY_SUGGESTIONS]));
-    }
-    if (selectedWorldCountry?.isoCode === "IN") {
-      if (!form.district.trim()) return [];
-      const merged = new Set([...pinSurroundingCities, ...districtCities]);
-      if (form.preferredCity.trim()) merged.add(form.preferredCity.trim());
-      return Array.from(merged);
-    }
-    const base = getCitiesForCountryAndState(selectedWorldCountry?.isoCode, form.preferredState);
-    const merged = new Set([...pinSurroundingCities, ...base]);
-    if (form.preferredCity.trim()) merged.add(form.preferredCity.trim());
-    return Array.from(merged);
-  }, [isRecruiter, selectedWorldCountry?.isoCode, form.preferredState, form.district, form.preferredCity, districtCities, pinSurroundingCities]);
-  const stateCityOptions = territoryCityOptions;
-  const recruiterCityComboboxOptions = useMemo(() => {
-    if (!isRecruiter) return territoryCityOptions;
-    if (pinSurroundingCities.length === 0) return territoryCityOptions;
-    const pinSet = new Set(pinSurroundingCities.map((c) => c.toLowerCase()));
-    const pinGroupLabel = `Nearby / ${pinSurroundingLabel || form.pinCodes || "Postal Code"} Places`;
-    const restGroupLabel = form.district.trim()
-      ? `All Places in ${form.district}`
-      : form.preferredState.trim()
-        ? `All Cities in ${form.preferredState}`
-        : "Other Cities";
-    return [
-      ...pinSurroundingCities.map((c) => ({ value: c, label: c, group: pinGroupLabel })),
-      ...territoryCityOptions
-        .filter((c) => !pinSet.has(c.toLowerCase()))
-        .map((c) => ({ value: c, label: c, group: restGroupLabel })),
-    ];
-  }, [isRecruiter, territoryCityOptions, pinSurroundingCities, pinSurroundingLabel, form.pinCodes, form.district, form.preferredState]);
-  const suggestedPinHint = isRecruiter
-    ? (selectedWorldCountry?.isoCode === "IN" ? getSuggestedPinForCity(form.preferredCity) : "")
-    : getSuggestedPinForCity(form.preferredCity);
+  const territoryCountry = form.preferredCountry || form.country || "India";
+  const localTerritoryStates =
+    territoryCountry === "India" ? INDIAN_STATES : getStatesForCountry(territoryCountry);
+  const territoryStateOptions =
+    localTerritoryStates.length > 0
+      ? localTerritoryStates
+      : (dynamicStatesByCountry[territoryCountry.trim().toLowerCase()] ?? []);
+  const stateDistrictOptions = territoryCountry === "India" ? getDistrictsForState(form.preferredState) : [];
+  const stateCityOptions =
+    territoryCountry === "India"
+      ? form.district.trim()
+        ? getCitiesForDistrict(form.district)
+        : Array.from(new Set([...getCitiesForState(form.preferredState), ...COMMON_CITY_SUGGESTIONS]))
+      : (dynamicCitiesByState[`${territoryCountry.trim().toLowerCase()}::${form.preferredState.trim().toLowerCase()}`] ?? []);
+  const suggestedPinHint = getSuggestedPinForCity(form.preferredCity);
   const txt = (val: string) => (val.trim() ? val.trim() : <span className="text-muted-foreground">Not provided</span>);
 
   const networkChecks: { key: keyof PartnerFormState; label: string }[] = [
@@ -763,7 +865,29 @@ export function PartnerRegistrationScreen({
   ];
 
   return (
-    <RegistrationStepCard
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-border bg-card/80 px-4 py-3 shadow-soft backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60 dark:shadow-none">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-foreground dark:text-white">
+            <Network className="h-4 w-4 text-cyan-500" />
+            <span>{modelLabel}</span>
+            <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+              Section {navIdx + 1} of {PARTNER_NAV_ORDER.length}
+            </span>
+          </div>
+          <span className="font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+            {completion.percent}% Overall Complete ({completion.completedSteps}/{completion.totalSteps} sections)
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted dark:bg-slate-800">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-sky-500 to-blue-600 transition-all duration-300"
+            style={{ width: `${completion.percent}%` }}
+          />
+        </div>
+      </div>
+
+      <RegistrationStepCard
       sectionTitle={currentMeta.title}
       sectionSubtitle={currentMeta.description}
       accent="cyan"
@@ -827,7 +951,7 @@ export function PartnerRegistrationScreen({
             <h3 className="text-sm font-semibold text-foreground dark:text-white">2. Applicant &amp; Organisation Identity</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RegistrationField label="Applicant full name" required error={showError("applicantName")} htmlFor="p-applicant">
-                <Input id="p-applicant" className={regInputCls} placeholder={isRecruiter ? "Enter Applicant full name" : "e.g. Rajesh Kumar"} value={form.applicantName} onChange={(e) => setField("applicantName", e.target.value)} />
+                <Input id="p-applicant" className={regInputCls} placeholder="Enter your full name" value={form.applicantName} onChange={(e) => setField("applicantName", e.target.value)} />
               </RegistrationField>
               <RegistrationField label="Applicant designation / role (optional)" htmlFor="p-designation">
                 <SearchableCombobox
@@ -836,7 +960,6 @@ export function PartnerRegistrationScreen({
                   onChange={(v) => setField("applicantDesignation", v)}
                   placeholder="Select role / designation"
                   searchPlaceholder="Search designation..."
-                  showSearchIcon
                   allowManualEntry
                   manualEntryPlaceholder="Enter custom role"
                 />
@@ -853,7 +976,7 @@ export function PartnerRegistrationScreen({
                 </RegistrationField>
               )}
               <RegistrationField label="Business name" required error={showError("businessName")} htmlFor="p-business">
-                <Input id="p-business" className={regInputCls} placeholder={isRecruiter ? "Enter Business name" : "e.g. TechSkill Academy"} value={form.businessName} onChange={(e) => setField("businessName", e.target.value)} />
+                <Input id="p-business" className={regInputCls} placeholder="Enter your business name" value={form.businessName} onChange={(e) => setField("businessName", e.target.value)} />
               </RegistrationField>
               <RegistrationField label="Business type" htmlFor="p-btype">
                 <SearchableCombobox
@@ -862,7 +985,6 @@ export function PartnerRegistrationScreen({
                   onChange={(v) => setField("businessType", v)}
                   placeholder="Select business type"
                   searchPlaceholder="Search entity type..."
-                  showSearchIcon
                   allowManualEntry
                   manualEntryPlaceholder="Enter entity type"
                 />
@@ -886,142 +1008,79 @@ export function PartnerRegistrationScreen({
             <h3 className="text-sm font-semibold text-foreground dark:text-white">3. Contact Details</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RegistrationField label="Email address" required error={showError("email")} htmlFor="p-email">
-                <Input id="p-email" type="email" className={regInputCls} placeholder={isRecruiter ? "Enter Email address" : "you@business.com"} value={form.email} onChange={(e) => setField("email", e.target.value)} />
+                <Input id="p-email" type="email" className={regInputCls} placeholder="Enter your email" value={form.email} onChange={(e) => setField("email", e.target.value)} />
               </RegistrationField>
               <RegistrationField label="Alternate email (optional)" error={showError("alternateEmail")} htmlFor="p-alt-email">
-                <Input id="p-alt-email" type="email" className={regInputCls} placeholder={isRecruiter ? "Enter Alternate email" : "partnerships@business.com"} value={form.alternateEmail} onChange={(e) => setField("alternateEmail", e.target.value)} />
+                <Input id="p-alt-email" type="email" className={regInputCls} placeholder="Enter alternate email" value={form.alternateEmail} onChange={(e) => setField("alternateEmail", e.target.value)} />
               </RegistrationField>
               <RegistrationField label="Phone number" required error={showError("phone")} htmlFor="p-phone">
                 <div className="flex gap-2">
-                  {isRecruiter ? (
-                    <div className="w-52 shrink-0">
-                      <SearchableCombobox
-                        options={WORLD_COUNTRIES.map((c) => ({
-                          value: c.isoCode,
-                          label: `${c.flag} ${c.name} (${c.dialCode})`,
-                        }))}
-                        value={selectedWorldCountry?.isoCode || ""}
-                        onChange={handlePhoneCountrySelect}
-                        placeholder="Select country"
-                        searchPlaceholder="Search country or code..."
-                      />
-                    </div>
-                  ) : (
-                    <div className="w-36 shrink-0">
-                      <SearchableCombobox
-                        options={COUNTRY_CODES.map((c) => ({ value: c.value, label: c.label }))}
-                        value={form.countryCode || "+91"}
-                        onChange={(v) => setField("countryCode", v)}
-                        placeholder="+91"
-                        searchPlaceholder="Search code..."
-                        allowManualEntry
-                        manualEntryPlaceholder="e.g. +81"
-                      />
-                    </div>
-                  )}
-                  <Input id="p-phone" type="tel" className={cn(regInputCls, "flex-1")} placeholder={isRecruiter ? "Enter Phone number" : "98765 43210"} value={form.phone} onChange={(e) => setField("phone", e.target.value)} />
+                  <div className="w-40 shrink-0">
+                    <SearchableCombobox
+                      options={PHONE_COUNTRY_OPTIONS}
+                      value={form.countryCode || "+91"}
+                      onChange={handleCountryCodeChange}
+                      placeholder="+91"
+                      searchPlaceholder="Search country or code..."
+                      allowManualEntry
+                      manualEntryPlaceholder="e.g. +81"
+                    />
+                  </div>
+                  <Input id="p-phone" type="tel" className={cn(regInputCls, "flex-1")} placeholder="Enter your phone number" value={form.phone} onChange={(e) => setField("phone", e.target.value)} />
                 </div>
               </RegistrationField>
               <RegistrationField label="Alternate phone / WhatsApp (optional)" error={showError("alternatePhone")} htmlFor="p-alt-phone">
-                <Input id="p-alt-phone" type="tel" className={regInputCls} placeholder={isRecruiter ? "Enter Alternate phone / WhatsApp" : "e.g. 98765 00000"} value={form.alternatePhone} onChange={(e) => setField("alternatePhone", e.target.value)} />
+                <Input id="p-alt-phone" type="tel" className={regInputCls} placeholder="Enter alternate phone / WhatsApp" value={form.alternatePhone} onChange={(e) => setField("alternatePhone", e.target.value)} />
               </RegistrationField>
             </div>
           </div>
 
-          {/* 4. Location, Web & Statutory Identifiers */}
+          {/* 4. Location & Web Presence */}
           <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/35">
-            <h3 className="text-sm font-semibold text-foreground dark:text-white">
-              {isRecruiter ? "4. Location & Web Presence" : "4. Location, Web Presence & Registration IDs"}
-            </h3>
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">4. Location &amp; Web Presence</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {isRecruiter ? (
-                <>
-                  <RegistrationField label="Country" htmlFor="p-country">
-                    <SearchableCombobox
-                      options={WORLD_COUNTRIES.map((c) => ({
-                        value: c.name,
-                        label: `${c.flag} ${c.name} (${c.dialCode})`,
-                      }))}
-                      value={form.country}
-                      onChange={handleCountryChange}
-                      placeholder="Select country"
-                      searchPlaceholder="Search country..."
-                      showSearchIcon
-                    />
-                  </RegistrationField>
-                  <RegistrationField label="State" required error={showError("state")} htmlFor="p-state">
-                    <SearchableCombobox
-                      options={worldStates.map((s) => s.name)}
-                      value={form.state}
-                      onChange={(v) => {
-                        setForm((prev) => ({
-                          ...prev,
-                          state: v,
-                          city: prev.state !== v ? "" : prev.city,
-                        }));
-                        markStepDirty();
-                      }}
-                      placeholder={
-                        !selectedWorldCountry
-                          ? "Select Country first"
-                          : worldStates.length > 0
-                            ? "Select State"
-                            : "No states for this country"
-                      }
-                      searchPlaceholder="Search state..."
-                      showSearchIcon
-                      disabled={!selectedWorldCountry || worldStates.length === 0}
-                    />
-                  </RegistrationField>
-                  <RegistrationField label="City" required error={showError("city")} htmlFor="p-city">
-                    <SearchableCombobox
-                      options={worldCities}
-                      value={form.city}
-                      onChange={(v) => setField("city", v)}
-                      placeholder={
-                        !selectedWorldCountry
-                          ? "Select Country first"
-                          : worldStates.length > 0 && !form.state
-                            ? "Select State first"
-                            : "Select City"
-                      }
-                      searchPlaceholder="Search city..."
-                      showSearchIcon
-                      disabled={!selectedWorldCountry || (worldStates.length > 0 && !form.state)}
-                      allowManualEntry
-                      manualEntryPlaceholder="Enter City"
-                    />
-                  </RegistrationField>
-                </>
-              ) : (
-                <>
-                  <RegistrationField label="City" required error={showError("city")} htmlFor="p-city">
-                    <Input id="p-city" className={regInputCls} placeholder="e.g. Chennai" value={form.city} onChange={(e) => setField("city", e.target.value)} />
-                  </RegistrationField>
-                  <RegistrationField label="State" required error={showError("state")} htmlFor="p-state">
-                    <Input id="p-state" className={regInputCls} placeholder="e.g. Tamil Nadu" value={form.state} onChange={(e) => setField("state", e.target.value)} />
-                  </RegistrationField>
-                  <RegistrationField label="Country" htmlFor="p-country">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/70 dark:border-white/10 dark:bg-slate-950/60">
-                        <CountryFlag iso={matchedCountry?.iso} className="h-4 w-6" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <SearchableCombobox
-                          options={COUNTRIES_LIST.map((c) => ({ value: c.name, label: `${c.name} (${c.dialCode})` }))}
-                          value={form.country}
-                          onChange={handleCountryChange}
-                          placeholder="Select country"
-                          searchPlaceholder="Search country..."
-                          showSearchIcon
-                          allowManualEntry
-                          manualEntryPlaceholder="Enter country name"
-                        />
-                      </div>
-                    </div>
-                  </RegistrationField>
-                </>
-              )}
+              <RegistrationField label="Country" htmlFor="p-country">
+                <SearchableCombobox
+                  options={COUNTRIES_LIST.map((c) => ({
+                    value: c.name,
+                    label: c.name,
+                    icon: <CountryFlag iso={c.iso} className="h-3.5 w-5" />,
+                  }))}
+                  value={form.country}
+                  onChange={handleCountryChange}
+                  placeholder="Select country"
+                  searchPlaceholder="Search country..."
+                  chevronPosition="left"
+                  allowManualEntry
+                  manualEntryPlaceholder="Enter country name"
+                />
+              </RegistrationField>
+              <RegistrationField label="State" required error={showError("state")} htmlFor="p-state">
+                <SearchableCombobox
+                  options={countryStateOptions}
+                  value={form.state}
+                  onChange={(v) => setForm((prev) => ({ ...prev, state: v, city: prev.state !== v ? "" : prev.city }))}
+                  placeholder="Select or enter your state"
+                  searchPlaceholder="Search state..."
+                  emptyText="No states listed for this country. Enter manually below."
+                  chevronPosition="left"
+                  allowManualEntry
+                  manualEntryPlaceholder="Enter your state / province"
+                />
+              </RegistrationField>
+              <RegistrationField label="City" required error={showError("city")} htmlFor="p-city">
+                <SearchableCombobox
+                  options={basicCityOptions}
+                  value={form.city}
+                  onChange={(v) => setField("city", v)}
+                  placeholder="Enter your city"
+                  searchPlaceholder="Search city..."
+                  emptyText="Type your city name below."
+                  chevronPosition="left"
+                  allowManualEntry
+                  manualEntryPlaceholder="Enter your city"
+                />
+              </RegistrationField>
               <RegistrationField label="How did you hear about JOBSONN? (optional)" htmlFor="p-heard">
                 <SearchableCombobox
                   options={HEARD_ABOUT_OPTIONS}
@@ -1029,7 +1088,7 @@ export function PartnerRegistrationScreen({
                   onChange={(v) => setField("heardAbout", v)}
                   placeholder="Select referral source"
                   searchPlaceholder="Search source..."
-                  showSearchIcon
+                  chevronPosition="left"
                   allowManualEntry
                   manualEntryPlaceholder="Enter source"
                 />
@@ -1039,17 +1098,17 @@ export function PartnerRegistrationScreen({
                   <Input
                     id="p-custom-heard"
                     className={regInputCls}
-                    placeholder={isRecruiter ? "Enter Referral source" : "e.g. Industry partner / Education expo"}
+                    placeholder="Enter referral source"
                     value={form.customHeardAbout}
                     onChange={(e) => setField("customHeardAbout", e.target.value)}
                   />
                 </RegistrationField>
               )}
               <RegistrationField label="Website (optional)" error={showError("website")} htmlFor="p-website">
-                <Input id="p-website" type="url" className={regInputCls} placeholder={isRecruiter ? "Enter Website" : "https://yourbusiness.com"} value={form.website} onChange={(e) => setField("website", e.target.value)} />
+                <Input id="p-website" type="url" className={regInputCls} placeholder="Enter your website URL" value={form.website} onChange={(e) => setField("website", e.target.value)} />
               </RegistrationField>
               <RegistrationField label="LinkedIn / company profile URL (optional)" error={showError("linkedinUrl")} htmlFor="p-linkedin">
-                <Input id="p-linkedin" type="url" className={regInputCls} placeholder={isRecruiter ? "Enter LinkedIn / company profile URL" : "https://www.linkedin.com/company/..."} value={form.linkedinUrl} onChange={(e) => setField("linkedinUrl", e.target.value)} />
+                <Input id="p-linkedin" type="url" className={regInputCls} placeholder="Enter your LinkedIn / company profile URL" value={form.linkedinUrl} onChange={(e) => setField("linkedinUrl", e.target.value)} />
               </RegistrationField>
               {!isRecruiter && (
                 <>
@@ -1089,7 +1148,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("yearsInBusiness", v)}
                 placeholder="Select years in business"
                 searchPlaceholder="Search tenure..."
-                showSearchIcon
                 allowManualEntry
                 manualEntryPlaceholder="Enter exact years (e.g. 5)"
               />
@@ -1101,7 +1159,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("marketingCapability", v as PartnerFormState["marketingCapability"])}
                 placeholder="Select marketing capability"
                 searchPlaceholder="Search marketing tier..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Team Size (optional)" htmlFor="p-emp-size">
@@ -1111,7 +1168,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("employeeCount", v)}
                 placeholder="Select team size"
                 searchPlaceholder="Search team size..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Annual Turnover (optional)" htmlFor="p-turnover">
@@ -1121,7 +1177,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("annualTurnover", v)}
                 placeholder="Select annual turnover"
                 searchPlaceholder="Search turnover band..."
-                showSearchIcon
               />
             </RegistrationField>
           </div>
@@ -1211,7 +1266,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("investmentCapacity", v)}
                 placeholder="Select investment capacity"
                 searchPlaceholder="Search investment bracket..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Funding Source (optional)" htmlFor="p-funding">
@@ -1221,7 +1275,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("fundingSource", v)}
                 placeholder="Select funding source"
                 searchPlaceholder="Search funding source..."
-                showSearchIcon
                 allowManualEntry
                 manualEntryPlaceholder="Specify funding source"
               />
@@ -1233,7 +1286,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("commercialModel", v)}
                 placeholder="Select commercial model"
                 searchPlaceholder="Search commercial model..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Readiness Timeline (optional)" htmlFor="p-timeline">
@@ -1243,7 +1295,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("launchTimeline", v)}
                 placeholder="Select readiness timeline"
                 searchPlaceholder="Search timeline..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Expected Monthly Business Volume (₹)" error={showError("expectedMonthlyRevenue")} htmlFor="p-rev">
@@ -1270,6 +1321,24 @@ export function PartnerRegistrationScreen({
                 />
               </RegistrationField>
             )}
+            <RegistrationField label="GSTIN / Tax Registration No. (optional)" htmlFor="p-gstin">
+              <Input
+                id="p-gstin"
+                className={cn(regInputCls, "uppercase")}
+                placeholder="Enter GSTIN / Tax Registration No."
+                value={form.gstin}
+                onChange={(e) => setField("gstin", e.target.value)}
+              />
+            </RegistrationField>
+            <RegistrationField label="Company PAN / Incorporation ID (optional)" htmlFor="p-pan">
+              <Input
+                id="p-pan"
+                className={cn(regInputCls, "uppercase")}
+                placeholder="Enter Company PAN / Incorporation ID"
+                value={form.panNumber}
+                onChange={(e) => setField("panNumber", e.target.value)}
+              />
+            </RegistrationField>
           </div>
 
           <div className="space-y-2.5">
@@ -1311,50 +1380,48 @@ export function PartnerRegistrationScreen({
       {currentMeta.stepId === "territory" && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {isRecruiter && (
-              <RegistrationField label="Country" htmlFor="p-territory-country">
-                <SearchableCombobox
-                  options={WORLD_COUNTRIES.map((c) => ({
-                    value: c.name,
-                    label: `${c.flag} ${c.name} (${c.dialCode})`,
-                  }))}
-                  value={form.country}
-                  onChange={handleCountryChange}
-                  placeholder="Select country"
-                  searchPlaceholder="Search country..."
-                  showSearchIcon
-                />
-              </RegistrationField>
-            )}
+            <RegistrationField label="Country" htmlFor="p-pcountry" className="md:col-span-2">
+              <SearchableCombobox
+                options={COUNTRIES_LIST.map((c) => ({
+                  value: c.name,
+                  label: c.name,
+                  icon: <CountryFlag iso={c.iso} className="h-3.5 w-5" />,
+                }))}
+                value={territoryCountry}
+                onChange={handleChangePreferredCountry}
+                placeholder="Select country"
+                searchPlaceholder="Search country..."
+                chevronPosition="left"
+                allowManualEntry
+                manualEntryPlaceholder="Enter country name"
+              />
+            </RegistrationField>
             <RegistrationField label="Preferred State" required error={showError("preferredState")} htmlFor="p-pstate">
-              {isRecruiter ? (
-                <SearchableCombobox
-                  options={worldStates.map((s) => s.name)}
-                  value={form.preferredState}
-                  onChange={handleChangePreferredState}
-                  placeholder={
-                    !selectedWorldCountry
-                      ? "Select Country first"
-                      : worldStates.length > 0
-                        ? "Select preferred state"
-                        : "No states for this country"
-                  }
-                  searchPlaceholder="Search state..."
-                  showSearchIcon
-                  disabled={!selectedWorldCountry || worldStates.length === 0}
-                />
-              ) : (
-                <SearchableCombobox
-                  options={INDIAN_STATES}
-                  value={form.preferredState}
-                  onChange={handleChangePreferredState}
-                  placeholder="Select preferred state"
-                  searchPlaceholder="Search state..."
-                  showSearchIcon
-                  allowManualEntry
-                  manualEntryPlaceholder="Enter state or region"
-                />
-              )}
+              <SearchableCombobox
+                options={territoryStateOptions}
+                value={form.preferredState}
+                onChange={handleChangePreferredState}
+                placeholder="Select preferred state"
+                searchPlaceholder="Search state..."
+                allowManualEntry
+                manualEntryPlaceholder="Enter state or region"
+              />
+            </RegistrationField>
+            <RegistrationField
+              label="District"
+              hint={stateDistrictOptions.length > 0 ? `Showing districts in ${form.preferredState}` : undefined}
+              htmlFor="p-district"
+            >
+              <SearchableCombobox
+                options={stateDistrictOptions}
+                value={form.district}
+                onChange={handleChangeDistrict}
+                placeholder={form.preferredState ? "Select or enter district" : "Select state first or type district"}
+                searchPlaceholder="Search district..."
+                emptyText="Type a custom district below if not listed."
+                allowManualEntry
+                manualEntryPlaceholder="Enter district name"
+              />
             </RegistrationField>
             {showTerritoryDistrict && (
               <RegistrationField
@@ -1399,68 +1466,29 @@ export function PartnerRegistrationScreen({
               </RegistrationField>
             )}
             <RegistrationField label="Preferred City" required error={showError("preferredCity")} htmlFor="p-pcity">
-              {isRecruiter ? (
-                <SearchableCombobox
-                  options={recruiterCityComboboxOptions}
-                  value={form.preferredCity}
-                  onChange={handleSelectTerritoryCity}
-                  placeholder={
-                    !selectedWorldCountry
-                      ? "Select Country first"
-                      : worldStates.length > 0 && !form.preferredState
-                        ? "Select State first"
-                        : selectedWorldCountry.isoCode === "IN" && !form.district
-                          ? "Select District first"
-                          : isFetchingDistrictCities
-                            ? "Loading cities..."
-                            : "Select preferred city"
-                  }
-                  searchPlaceholder="Search city..."
-                  showSearchIcon
-                  disabled={
-                    !selectedWorldCountry ||
-                    (worldStates.length > 0 && !form.preferredState) ||
-                    (selectedWorldCountry.isoCode === "IN" && !form.district)
-                  }
-                  allowManualEntry
-                  manualEntryPlaceholder="Enter city name"
-                />
-              ) : (
-                <SearchableCombobox
-                  options={recruiterCityComboboxOptions}
-                  value={form.preferredCity}
-                  onChange={(v) => setField("preferredCity", v)}
-                  placeholder="Select or enter preferred city"
-                  searchPlaceholder="Search city..."
-                  showSearchIcon
-                  allowManualEntry
-                  manualEntryPlaceholder="Enter city name"
-                />
-              )}
+              <SearchableCombobox
+                options={stateCityOptions}
+                value={form.preferredCity}
+                onChange={handleChangePreferredCity}
+                placeholder="Select or enter preferred city"
+                searchPlaceholder="Search city..."
+                allowManualEntry
+                manualEntryPlaceholder="Enter city name"
+              />
             </RegistrationField>
             <RegistrationField
               label={isRecruiter ? "Target ZIP / PIN Code" : "Target PIN Codes"}
               error={showError("pinCodes")}
-              hint={
-                isFetchingZip
-                  ? `Fetching ZIP / postal code for ${form.preferredCity}...`
-                  : isFetchingLocation
-                    ? `Looking up state & city for ${form.pinCodes}...`
-                    : suggestedPinHint
-                      ? `Suggested for ${form.preferredCity}: ${suggestedPinHint}`
-                      : isRecruiter
-                        ? "Auto-fills from selected city, or enter a PIN/ZIP code to auto-fetch state, district & city"
-                        : "6-digit PIN, comma list, or range (e.g. 641001-641014)"
-              }
+              hint={pinNotFound ? "Pincode not found" : undefined}
               htmlFor="p-pins"
             >
               <div className="flex gap-2">
                 <Input
                   id="p-pins"
                   className={cn(regInputCls, "flex-1")}
-                  placeholder={isRecruiter ? "Enter ZIP / postal code" : "e.g. 641001 or 641001-641014"}
+                  placeholder="Enter PIN / ZIP code"
                   value={form.pinCodes}
-                  onChange={(e) => handleTerritoryPinChange(e.target.value)}
+                  onChange={(e) => handlePinCodesChange(e.target.value)}
                 />
                 {isRecruiter && form.pinCodes.trim().length >= 3 && selectedWorldCountry && (
                   <button
@@ -1475,7 +1503,7 @@ export function PartnerRegistrationScreen({
                 {suggestedPinHint && form.pinCodes !== suggestedPinHint && (
                   <button
                     type="button"
-                    onClick={() => setField("pinCodes", suggestedPinHint)}
+                    onClick={() => handlePinCodesChange(suggestedPinHint)}
                     className="shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-2.5 text-[11px] font-medium text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
                   >
                     Use hint
@@ -1490,7 +1518,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("territoryScope", v)}
                 placeholder="Select coverage scope"
                 searchPlaceholder="Search coverage..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Territory Exclusivity (optional)">
@@ -1500,7 +1527,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("exclusivityPreference", v)}
                 placeholder="Select exclusivity preference"
                 searchPlaceholder="Search preference..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Local Office / Hub Status (optional)">
@@ -1510,7 +1536,6 @@ export function PartnerRegistrationScreen({
                 onChange={(v) => setField("localOfficeStatus", v)}
                 placeholder="Select office status"
                 searchPlaceholder="Search office readiness..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Target audience notes (optional)" htmlFor="p-tmarket">
@@ -1736,7 +1761,7 @@ export function PartnerRegistrationScreen({
                 <Input
                   id="p-signatory"
                   className={regInputCls}
-                  placeholder={isRecruiter ? "Enter Authorized signatory name" : (form.applicantName || "e.g. Rajesh Kumar")}
+                  placeholder={form.applicantName || "Enter signatory full name"}
                   value={form.authorizedSignatoryName}
                   onChange={(e) => setField("authorizedSignatoryName", e.target.value)}
                 />
@@ -1948,5 +1973,6 @@ export function PartnerRegistrationScreen({
         </div>
       )}
     </RegistrationStepCard>
+    </div>
   );
 }

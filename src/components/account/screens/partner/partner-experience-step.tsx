@@ -493,7 +493,6 @@ export function PartnerExperienceStep({
             onChange={(v) => setField("domainExperienceYears", v)}
             placeholder="Select domain tenure"
             searchPlaceholder="Search tenure..."
-            showSearchIcon
           />
         </RegistrationField>
         <RegistrationField label="Overall Experience Level (optional)">
@@ -506,7 +505,6 @@ export function PartnerExperienceStep({
             onChange={(v) => setField("overallExperienceLevel", v as ExperienceLevel | "")}
             placeholder="Select overall level"
             searchPlaceholder="Search level..."
-            showSearchIcon
           />
         </RegistrationField>
         <RegistrationField label="Cumulative Learners / Candidates (optional)">
@@ -516,7 +514,6 @@ export function PartnerExperienceStep({
             onChange={(v) => setField("candidatesImpactedBand", v)}
             placeholder="Select historical scale"
             searchPlaceholder="Search scale..."
-            showSearchIcon
           />
         </RegistrationField>
       </div>

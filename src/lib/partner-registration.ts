@@ -121,6 +121,7 @@ export interface PartnerFormState {
   expectedStudents: string;
   preferredCity: string;
   preferredState: string;
+  preferredCountry: string;
   district: string;
   pinCodes: string;
   targetMarket: string;
@@ -253,6 +254,7 @@ export const INITIAL_PARTNER_FORM: PartnerFormState = {
   expectedStudents: "",
   preferredCity: "",
   preferredState: "",
+  preferredCountry: "India",
   district: "",
   pinCodes: "",
   targetMarket: "",
