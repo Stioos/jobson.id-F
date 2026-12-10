@@ -21,12 +21,14 @@ export function PortalSidebar({ portal }: { portal: ReturnType<typeof useNav.get
   // Whether the sub-panel is collapsed (icon-rail-only mode)
   const [panelCollapsed, setPanelCollapsed] = React.useState(false);
 
-  // Collect ALL items in their original config order (both main and leaf)
+  // Collect ALL visible items in their original config order (both main and leaf)
   const allItems = React.useMemo(() => {
     const items: NavItem[] = [];
     for (const section of cfg.sections) {
       for (const item of section.items) {
-        items.push(item);
+        if (!item.hidden) {
+          items.push(item);
+        }
       }
     }
     return items;

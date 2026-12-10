@@ -60,9 +60,11 @@ export function daysUntil(dateStr: string): number {
   return Math.ceil((d - Date.now()) / 86400000);
 }
 
-export function initials(name: string): string {
+export function initials(name?: string | null): string {
+  if (!name || typeof name !== "string") return "";
   return name
-    .split(" ")
+    .trim()
+    .split(/\s+/)
     .map((p) => p[0])
     .slice(0, 2)
     .join("")
