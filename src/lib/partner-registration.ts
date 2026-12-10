@@ -1045,7 +1045,7 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
   } else if (stepId === "territory") {
     if (!f.preferredCity.trim()) e.preferredCity = "Preferred city is required.";
     if (!f.preferredState.trim()) e.preferredState = "Preferred state is required.";
-    const pinErr = validatePinCodesInput(f.pinCodes, f.country);
+    const pinErr = validatePinCodesInput(f.pinCodes, f.preferredCountry || f.country);
     if (pinErr) e.pinCodes = pinErr;
   } else if (stepId === "experience") {
     if (!f.isNewEntrant && f.experienceAreas.length === 0) {

@@ -68,7 +68,6 @@ import {
   findWorldCountryByIso,
   findWorldCountryByName,
   findWorldCountryByDialCode,
-  getStatesForCountry,
   getCitiesForCountryAndState,
   fetchPostalCodeForCity,
   fetchLocationByPostalCode,
@@ -1110,16 +1109,6 @@ export function PartnerRegistrationScreen({
               <RegistrationField label="LinkedIn / company profile URL (optional)" error={showError("linkedinUrl")} htmlFor="p-linkedin">
                 <Input id="p-linkedin" type="url" className={regInputCls} placeholder="Enter your LinkedIn / company profile URL" value={form.linkedinUrl} onChange={(e) => setField("linkedinUrl", e.target.value)} />
               </RegistrationField>
-              {!isRecruiter && (
-                <>
-                  <RegistrationField label="GSTIN / Tax Registration No. (optional)" htmlFor="p-gstin">
-                    <Input id="p-gstin" className={cn(regInputCls, "uppercase")} placeholder="e.g. 33AABCU9603R1ZM" value={form.gstin} onChange={(e) => setField("gstin", e.target.value)} />
-                  </RegistrationField>
-                  <RegistrationField label="Company PAN / Incorporation ID (optional)" htmlFor="p-pan">
-                    <Input id="p-pan" className={cn(regInputCls, "uppercase")} placeholder="e.g. AABCU9603R" value={form.panNumber} onChange={(e) => setField("panNumber", e.target.value)} />
-                  </RegistrationField>
-                </>
-              )}
             </div>
           </div>
         </div>
@@ -1423,48 +1412,6 @@ export function PartnerRegistrationScreen({
                 manualEntryPlaceholder="Enter district name"
               />
             </RegistrationField>
-            {showTerritoryDistrict && (
-              <RegistrationField
-                label="District"
-                hint={stateDistrictOptions.length > 0 ? `Showing districts in ${form.preferredState}` : undefined}
-                htmlFor="p-district"
-              >
-                <SearchableCombobox
-                  options={stateDistrictOptions}
-                  value={form.district}
-                  onChange={(v) => {
-                    if (isRecruiter) {
-                      if (form.district !== v) {
-                        setDistrictCities([]);
-                        setDistrictPinMap({});
-                        setPinSurroundingCities([]);
-                        setPinSurroundingLabel("");
-                      }
-                      setForm((prev) => ({
-                        ...prev,
-                        district: v,
-                        preferredCity: prev.district !== v ? "" : prev.preferredCity,
-                        pinCodes: prev.district !== v ? "" : prev.pinCodes,
-                      }));
-                      markStepDirty();
-                    } else {
-                      setField("district", v);
-                    }
-                  }}
-                  placeholder={
-                    isRecruiter
-                      ? (form.preferredState ? "Select district" : "Select State first")
-                      : (form.preferredState ? "Select or enter district" : "Select state first or type district")
-                  }
-                  searchPlaceholder="Search district..."
-                  emptyText="Type a custom district below if not listed."
-                  showSearchIcon
-                  disabled={isRecruiter && !form.preferredState}
-                  allowManualEntry={!isRecruiter}
-                  manualEntryPlaceholder="Enter district name"
-                />
-              </RegistrationField>
-            )}
             <RegistrationField label="Preferred City" required error={showError("preferredCity")} htmlFor="p-pcity">
               <SearchableCombobox
                 options={stateCityOptions}
@@ -1490,16 +1437,6 @@ export function PartnerRegistrationScreen({
                   value={form.pinCodes}
                   onChange={(e) => handlePinCodesChange(e.target.value)}
                 />
-                {isRecruiter && form.pinCodes.trim().length >= 3 && selectedWorldCountry && (
-                  <button
-                    type="button"
-                    disabled={isFetchingLocation}
-                    onClick={() => void runPostalLocationLookup(form.pinCodes, true)}
-                    className="shrink-0 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3 text-[11px] font-medium text-cyan-700 hover:bg-cyan-500/20 disabled:opacity-50 dark:text-cyan-300 cursor-pointer"
-                  >
-                    {isFetchingLocation ? "Fetching..." : "Fetch Location"}
-                  </button>
-                )}
                 {suggestedPinHint && form.pinCodes !== suggestedPinHint && (
                   <button
                     type="button"

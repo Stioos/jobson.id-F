@@ -23,52 +23,48 @@ interface SocialLink {
 
 export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone, isRecruiterPortal = false }: PersonalInfoScreenProps) {
   // Safe initial hydration matching SSR
-  const [fullName, setFullName] = useState(isRecruiterPortal ? "" : "Harshadeep Reddy");
-  const [displayName, setDisplayName] = useState(isRecruiterPortal ? "" : "Harsha");
-  const [email, setEmail] = useState(isRecruiterPortal ? "" : (initialEmail || "jobson.id@gmail.com"));
-  const [phone, setPhone] = useState(isRecruiterPortal ? "" : (initialPhone || "+91 78295 23537"));
+  const [fullName, setFullName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState(isRecruiterPortal ? "" : (initialEmail || ""));
+  const [phone, setPhone] = useState(isRecruiterPortal ? "" : (initialPhone || ""));
 
   useEffect(() => {
     if (isRecruiterPortal) return;
-    const stored = getStoredUser();
-    if (stored?.fullName) setFullName(stored.fullName);
-    if (stored?.firstName) setDisplayName(stored.firstName);
-    else if (stored?.fullName) setDisplayName(stored.fullName.split(" ")[0]);
-    if (stored?.email) setEmail(stored.email);
-    if (stored?.phone) setPhone(stored.phone);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const stored = getStoredUser();
+      if (stored?.email) setEmail(stored.email);
+      if (stored?.phone) setPhone(stored.phone);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isRecruiterPortal]);
 
   // Basic profile details
-  const [jobTitle, setJobTitle] = useState(isRecruiterPortal ? "" : "Managing Director & Founder");
-  const [headline, setHeadline] = useState(isRecruiterPortal ? "" : "Transforming Data into Growth | Business Intelligence | Revenue-Driven Sales & Marketing | Procurement & Supply Chains | Product Design & Development | Strategy & Process Excellence | End-to-End Manufacturing Solutions");
-  const [pronouns, setPronouns] = useState(isRecruiterPortal ? "" : "he/him");
-  const [gender, setGender] = useState(isRecruiterPortal ? "" : "male");
-  const [dob, setDob] = useState(isRecruiterPortal ? "" : "1995-08-14");
+  const [jobTitle, setJobTitle] = useState("");
+  const [headline, setHeadline] = useState("");
+  const [pronouns, setPronouns] = useState("");
+  const [gender, setGender] = useState("");
+  const [dob, setDob] = useState("");
 
   // Address
-  const [addressLine, setAddressLine] = useState(isRecruiterPortal ? "" : "12, MG Road, Brigade Tower");
-  const [country, setCountry] = useState(isRecruiterPortal ? "" : "India");
-  const [state, setState] = useState(isRecruiterPortal ? "" : "Karnataka");
-  const [city, setCity] = useState(isRecruiterPortal ? "" : "Bengaluru");
-  const [pincode, setPincode] = useState(isRecruiterPortal ? "" : "560001");
-  const [landmark, setLandmark] = useState(isRecruiterPortal ? "" : "Opp. Trinity Metro Station");
-  const [areaName, setAreaName] = useState(isRecruiterPortal ? "" : "MG Road / Halasuru");
+  const [addressLine, setAddressLine] = useState("");
+  const [country, setCountry] = useState("");
+  const [state, setState] = useState("");
+  const [city, setCity] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [landmark, setLandmark] = useState("");
+  const [areaName, setAreaName] = useState("");
 
   // Languages
-  const [languages, setLanguages] = useState<string[]>(isRecruiterPortal ? [] : ["English", "Hindi", "Kannada", "Telugu"]);
+  const [languages, setLanguages] = useState<string[]>([]);
   const [newLanguage, setNewLanguage] = useState("");
 
   // Social links
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(
-    isRecruiterPortal
-      ? []
-      : [
-          { id: "s1", platform: "LinkedIn", url: "https://linkedin.com/in/harshadeep" },
-          { id: "s2", platform: "X (Twitter)", url: "https://x.com/harshadeep" },
-          { id: "s3", platform: "GitHub", url: "https://github.com/harshadeep" },
-        ]
-  );
-  const [newSocialPlatform, setNewSocialPlatform] = useState(isRecruiterPortal ? "" : "LinkedIn");
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [newSocialPlatform, setNewSocialPlatform] = useState("");
   const [newSocialUrl, setNewSocialUrl] = useState("");
 
   // Profile visibility & privacy
@@ -318,7 +314,15 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone, i
             <label className="text-xs font-semibold text-foreground/80 dark:text-slate-300">Date of Birth</label>
             <div className="relative">
               <Calendar className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={inputIconCls} />
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className={cn(
+                  inputIconCls,
+                  "uppercase [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                )}
+              />
             </div>
           </div>
         </div>
