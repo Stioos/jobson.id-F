@@ -619,11 +619,13 @@ export function validatePinCodesInput(raw: string, countryName?: string): string
         }
         continue;
       }
-      if (!SINGLE_PIN_RE.test(token)) {
-        return `Invalid PIN "${token}". Use 6-digit format (e.g. 641001 or 641001-641014).`;
+      if (!/^\d{5,6}$/.test(token)) {
+        return `Invalid PIN "${token}". Use 5- or 6-digit format (e.g. 641001).`;
       }
       continue;
     }
+
+    if (/^\d{5,6}$/.test(token)) continue;
 
     const rule = COUNTRY_POSTAL_RULES[normCountry];
     if (rule) {

@@ -152,6 +152,8 @@ export function SearchableCombobox({
       <PopoverContent
         className="w-[var(--radix-popover-trigger-width)] min-w-[260px] max-w-[92vw] rounded-xl border border-border bg-popover p-0 shadow-xl dark:border-white/10"
         align="start"
+        side="bottom"
+        avoidCollisions={false}
       >
         {manualMode ? (
           <div className="flex flex-col gap-2 p-2">
