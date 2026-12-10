@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, CheckCircle2, Info } from "lucide-react";
+import { ArrowUpRight, Calendar, CheckCircle2, Info } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -152,7 +153,22 @@ export function PartnerModelFields({
                   />
                 </RegistrationField>
                 <RegistrationField label="Preferred inspection availability (optional)" htmlFor="p-inspect-date">
-                  <Input id="p-inspect-date" type="date" className={regInputCls} value={form.inspectionAvailability} onChange={(e) => setField("inspectionAvailability", e.target.value)} />
+                  <div className="relative">
+                    <Calendar
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="p-inspect-date"
+                      type="date"
+                      className={cn(
+                        regInputCls,
+                        "pl-9 uppercase [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-9 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                      )}
+                      value={form.inspectionAvailability}
+                      onChange={(e) => setField("inspectionAvailability", e.target.value)}
+                    />
+                  </div>
                 </RegistrationField>
                 <RegistrationField label="Classrooms" error={showError("centreClassrooms")} htmlFor="p-cclass">
                   <Input id="p-cclass" type="number" min={0} className={regInputCls} placeholder="e.g. 2" value={form.centreClassrooms} onChange={(e) => setField("centreClassrooms", e.target.value)} />

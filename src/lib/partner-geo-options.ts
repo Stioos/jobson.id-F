@@ -456,13 +456,12 @@ export function matchCanonicalDistrict(stateName: string, rawDistrict: string): 
   );
 }
 
-const SINGLE_PIN_RE = /^[1-9][0-9]{5}$/;
-const RANGE_PIN_RE = /^([1-9][0-9]{5})\s*[-–]\s*([1-9][0-9]{5})$/;
+const SINGLE_PIN_RE = /^[a-z0-9][a-z0-9\s-]{2,9}$/i;
+const RANGE_PIN_RE = /^([1-9][0-9]{4,5})\s*[-–]\s*([1-9][0-9]{4,5})$/;
 
 /**
- * Validate Target PIN Codes: accepts single 6-digit Indian PINs (`641001`),
- * comma-separated lists (`641001, 641002`), or 6-digit ranges (`641001-641014`),
- * rejecting malformed codes and duplicate tokens.
+ * Validate Target PIN / ZIP Codes: accepts 5- or 6-digit postal/ZIP codes,
+ * international alphanumeric postcodes, comma-separated lists, or numeric ranges.
  */
 export function validatePinCodesInput(raw: string): string | null {
   const trimmed = raw.trim();
@@ -475,21 +474,21 @@ export function validatePinCodesInput(raw: string): string | null {
 
   const seen = new Set<string>();
   for (const token of tokens) {
-    const norm = token.replace(/\s+/g, "");
+    const norm = token.replace(/\s+/g, "").toLowerCase();
     if (seen.has(norm)) {
-      return `Duplicate PIN entry "${token}" detected. Please remove duplicates.`;
+      return `Duplicate code "${token}" detected. Please remove duplicates.`;
     }
     seen.add(norm);
 
     const rangeMatch = RANGE_PIN_RE.exec(token);
     if (rangeMatch) {
       if (Number(rangeMatch[2]) < Number(rangeMatch[1])) {
-        return `Invalid PIN range "${token}": ending PIN must be >= starting PIN.`;
+        return `Invalid range "${token}": ending code must be >= starting code.`;
       }
       continue;
     }
     if (!SINGLE_PIN_RE.test(token)) {
-      return `Invalid PIN "${token}". Use 6-digit format (e.g. 641001 or 641001-641014).`;
+      return `Invalid PIN / ZIP code "${token}".`;
     }
   }
   return null;
@@ -586,6 +585,35 @@ export async function fetchStatesForCountry(country: string): Promise<string[]> 
     const json = (await res.json()) as { error?: boolean; data?: { states?: Array<{ name?: string }> } };
     const list = (json.data?.states ?? []).map((s) => s.name?.trim() || "").filter(Boolean);
     if (list.length > 0) fetchedStatesCache.set(key.toLowerCase(), list);
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+const fetchedCitiesCache = new Map<string, string[]>();
+
+export async function fetchCitiesForState(country: string, state: string): Promise<string[]> {
+  const cKey = country.trim();
+  const sKey = state.trim();
+  if (!cKey || !sKey) return [];
+  if (cKey.toLowerCase() === "india") {
+    const local = getCitiesForState(sKey);
+    if (local.length > 0) return local;
+  }
+  const cacheKey = `${cKey.toLowerCase()}::${sKey.toLowerCase()}`;
+  const cached = fetchedCitiesCache.get(cacheKey);
+  if (cached) return cached;
+  try {
+    const res = await fetch("https://countriesnow.space/api/v0.1/countries/state/cities", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ country: cKey, state: sKey }),
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { error?: boolean; data?: string[] };
+    const list = (json.data ?? []).map((c) => c.trim()).filter(Boolean);
+    if (list.length > 0) fetchedCitiesCache.set(cacheKey, list);
     return list;
   } catch {
     return [];

@@ -87,6 +87,8 @@ export function PartnerIndustryStep({
               onChange={onChangePrimaryIndustry}
               placeholder="Select primary industry"
               searchPlaceholder="Search primary industry..."
+              allowManualEntry
+              manualEntryPlaceholder="Enter primary industry"
             />
           </RegistrationField>
 

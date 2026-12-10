@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   INDIAN_STATES,
+  fetchCitiesForState,
   fetchStatesForCountry,
   getCitiesForDistrict,
   getCitiesForState,
@@ -134,6 +135,8 @@ export function PartnerRegistrationScreen({
     loadPartnerDraft(effectiveDraftKey, effectiveModel)
   );
   const [dynamicStatesByCountry, setDynamicStatesByCountry] = useState<Record<string, string[]>>({});
+  const [dynamicCitiesByState, setDynamicCitiesByState] = useState<Record<string, string[]>>({});
+  const [pinNotFound, setPinNotFound] = useState(false);
   const pinLookupAbortRef = useRef<AbortController | null>(null);
   const [dirtySteps, setDirtySteps] = useState<Record<string, boolean>>({});
   const [docFilter, setDocFilter] = useState<DocumentFilterKey>("all");
@@ -176,6 +179,25 @@ export function PartnerRegistrationScreen({
       cancelled = true;
     };
   }, [form.country, form.preferredCountry]);
+
+  useEffect(() => {
+    const pairs = [
+      { country: form.country.trim(), state: form.state.trim() },
+      { country: (form.preferredCountry || form.country || "India").trim(), state: form.preferredState.trim() },
+    ].filter((p) => p.country && p.state && p.country.toLowerCase() !== "india");
+    if (pairs.length === 0) return;
+    let cancelled = false;
+    for (const { country, state } of pairs) {
+      const cacheKey = `${country.toLowerCase()}::${state.toLowerCase()}`;
+      fetchCitiesForState(country, state).then((cities) => {
+        if (cancelled || cities.length === 0) return;
+        setDynamicCitiesByState((prev) => (prev[cacheKey] ? prev : { ...prev, [cacheKey]: cities }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [form.country, form.state, form.preferredCountry, form.preferredState]);
 
   const markStepDirty = (stepId: string = currentMeta.stepId) => {
     setDirtySteps((prev) => (prev[stepId] ? prev : { ...prev, [stepId]: true }));
@@ -338,6 +360,7 @@ export function PartnerRegistrationScreen({
   };
 
   const handleChangePreferredCountry = (countryName: string) => {
+    setPinNotFound(false);
     setForm((prev) => {
       const changed = (prev.preferredCountry || "India") !== countryName;
       return {
@@ -454,6 +477,7 @@ export function PartnerRegistrationScreen({
 
   const handlePinCodesChange = (value: string) => {
     setField("pinCodes", value);
+    setPinNotFound(false);
     const firstToken = value.split(/[,\s-]+/).map((t) => t.trim()).find(Boolean) ?? "";
     if (!firstToken || firstToken.length < 3) return;
 
@@ -471,7 +495,10 @@ export function PartnerRegistrationScreen({
         .then((r) => (r.ok ? r.json() : null))
         .then((data: Array<{ address?: { country?: string; country_code?: string; state?: string; state_district?: string; county?: string; city?: string; town?: string; village?: string } }> | null) => {
           const addr = data?.[0]?.address;
-          if (!addr) return;
+          if (!addr) {
+            setPinNotFound(true);
+            return;
+          }
           const matchedCountry = addr.country_code
             ? COUNTRIES_LIST.find((c) => c.iso.toLowerCase() === addr.country_code!.toLowerCase())?.name
             : undefined;
@@ -481,13 +508,16 @@ export function PartnerRegistrationScreen({
           const rawDistrict = addr.state_district || addr.county || "";
           const nextDistrict = nextCountry === "India" ? matchCanonicalDistrict(nextState, rawDistrict) : rawDistrict;
           const nextCity = addr.city || addr.town || addr.village || "";
-          setForm((prev) => ({
-            ...prev,
-            preferredCountry: nextCountry || prev.preferredCountry,
-            preferredState: nextState || prev.preferredState,
-            district: nextDistrict || prev.district,
-            preferredCity: nextCity || prev.preferredCity,
-          }));
+          setForm((prev) => {
+            const countryChanged = Boolean(nextCountry && nextCountry !== prev.preferredCountry);
+            return {
+              ...prev,
+              preferredCountry: nextCountry || prev.preferredCountry,
+              preferredState: countryChanged ? nextState : (nextState || prev.preferredState),
+              district: countryChanged ? nextDistrict : (nextDistrict || prev.district),
+              preferredCity: countryChanged ? nextCity : (nextCity || prev.preferredCity),
+            };
+          });
         })
         .catch(() => {
           // Ignore offline/aborted postal lookup.
@@ -501,17 +531,22 @@ export function PartnerRegistrationScreen({
           const place = data?.places?.[0];
           if (!place) {
             if (fallbackToNominatim) resolveViaNominatim(postal);
+            else setPinNotFound(true);
             return;
           }
           const abbr = data?.["country abbreviation"]?.toLowerCase();
           const matchedCountry = abbr ? COUNTRIES_LIST.find((c) => c.iso.toLowerCase() === abbr)?.name : undefined;
-          setForm((prev) => ({
-            ...prev,
-            preferredCountry: matchedCountry || data?.country || prev.preferredCountry,
-            preferredState: place.state || prev.preferredState,
-            district: "",
-            preferredCity: place["place name"] || prev.preferredCity,
-          }));
+          const nextCountry = matchedCountry || data?.country || "";
+          setForm((prev) => {
+            const countryChanged = Boolean(nextCountry && nextCountry !== prev.preferredCountry);
+            return {
+              ...prev,
+              preferredCountry: nextCountry || prev.preferredCountry,
+              preferredState: countryChanged ? (place.state || "") : (place.state || prev.preferredState),
+              district: "",
+              preferredCity: countryChanged ? (place["place name"] || "") : (place["place name"] || prev.preferredCity),
+            };
+          });
         })
         .catch(() => {
           if (fallbackToNominatim) resolveViaNominatim(postal);
@@ -730,7 +765,10 @@ export function PartnerRegistrationScreen({
     localBasicStates.length > 0
       ? localBasicStates
       : (dynamicStatesByCountry[form.country.trim().toLowerCase()] ?? []);
-  const basicCityOptions = getCitiesForState(form.state);
+  const basicCityOptions =
+    form.country.trim().toLowerCase() === "india"
+      ? getCitiesForState(form.state)
+      : (dynamicCitiesByState[`${form.country.trim().toLowerCase()}::${form.state.trim().toLowerCase()}`] ?? []);
   const completion = computePartnerCompletion(form);
   const estimatedScore = computePartnerScore(form);
   const industrySuggestions = getIndustryCrossPageSuggestions(
@@ -745,10 +783,13 @@ export function PartnerRegistrationScreen({
     localTerritoryStates.length > 0
       ? localTerritoryStates
       : (dynamicStatesByCountry[territoryCountry.trim().toLowerCase()] ?? []);
-  const stateDistrictOptions = getDistrictsForState(form.preferredState);
-  const stateCityOptions = form.district.trim()
-    ? getCitiesForDistrict(form.district)
-    : Array.from(new Set([...getCitiesForState(form.preferredState), ...COMMON_CITY_SUGGESTIONS]));
+  const stateDistrictOptions = territoryCountry === "India" ? getDistrictsForState(form.preferredState) : [];
+  const stateCityOptions =
+    territoryCountry === "India"
+      ? form.district.trim()
+        ? getCitiesForDistrict(form.district)
+        : Array.from(new Set([...getCitiesForState(form.preferredState), ...COMMON_CITY_SUGGESTIONS]))
+      : (dynamicCitiesByState[`${territoryCountry.trim().toLowerCase()}::${form.preferredState.trim().toLowerCase()}`] ?? []);
   const suggestedPinHint = getSuggestedPinForCity(form.preferredCity);
   const txt = (val: string) => (val.trim() ? val.trim() : <span className="text-muted-foreground">Not provided</span>);
 
@@ -1313,14 +1354,14 @@ export function PartnerRegistrationScreen({
             <RegistrationField
               label="Target PIN Codes"
               error={showError("pinCodes")}
-              hint={suggestedPinHint ? `Suggested for ${form.preferredCity}: ${suggestedPinHint}` : "6-digit PIN, comma list, or range (e.g. 641001-641014)"}
+              hint={pinNotFound ? "Pincode not found" : undefined}
               htmlFor="p-pins"
             >
               <div className="flex gap-2">
                 <Input
                   id="p-pins"
                   className={cn(regInputCls, "flex-1")}
-                  placeholder="e.g. 641001 or 641001-641014"
+                  placeholder="Enter PIN / ZIP code"
                   value={form.pinCodes}
                   onChange={(e) => handlePinCodesChange(e.target.value)}
                 />
