@@ -59,23 +59,23 @@ function AddressFormCard({
           <label className={labelCls}>Company Name <span className="text-rose-500">*</span></label>
           <div className="relative">
             <Building2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-            <input type="text" value={draft.companyName} onChange={(e) => setDraft({ ...draft, companyName: e.target.value })} className={inputIconCls} placeholder="Company name" />
+            <input type="text" value={draft.companyName} onChange={(e) => setDraft({ ...draft, companyName: e.target.value })} className={inputIconCls} placeholder="Enter Company Name" />
           </div>
         </div>
         {/* Address — full width */}
         <div className="space-y-1">
           <label className={labelCls}>Address <span className="text-rose-500">*</span></label>
-          <textarea rows={2} value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} className="w-full resize-y rounded-lg border border-border bg-background/80 px-3 py-2 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white" placeholder="Street address" />
+          <textarea rows={2} value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} className="w-full resize-y rounded-lg border border-border bg-background/80 px-3 py-2 text-sm text-foreground focus:border-cyan-500 focus:outline-none dark:border-white/10 dark:bg-slate-950/60 dark:text-white" placeholder="Enter Street Address" />
         </div>
         {/* City / State */}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className={labelCls}>City <span className="text-rose-500">*</span></label>
-            <input type="text" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} className={inputCls} placeholder="City" />
+            <input type="text" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} className={inputCls} placeholder="Enter City" />
           </div>
           <div className="space-y-1">
             <label className={labelCls}>State <span className="text-rose-500">*</span></label>
-            <input type="text" value={draft.state} onChange={(e) => setDraft({ ...draft, state: e.target.value })} className={inputCls} placeholder="State" />
+            <input type="text" value={draft.state} onChange={(e) => setDraft({ ...draft, state: e.target.value })} className={inputCls} placeholder="Enter State" />
           </div>
         </div>
         {/* Country / Pin Code */}
@@ -84,12 +84,12 @@ function AddressFormCard({
             <label className={labelCls}>Country <span className="text-rose-500">*</span></label>
             <div className="relative">
               <Globe className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} className={inputIconCls} placeholder="Country" />
+              <input type="text" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} className={inputIconCls} placeholder="Enter Country" />
             </div>
           </div>
           <div className="space-y-1">
             <label className={labelCls}>Pin Code <span className="text-rose-500">*</span></label>
-            <input type="text" value={draft.pinCode} onChange={(e) => setDraft({ ...draft, pinCode: e.target.value })} className={inputCls} placeholder="Pin code" />
+            <input type="text" value={draft.pinCode} onChange={(e) => setDraft({ ...draft, pinCode: e.target.value })} className={inputCls} placeholder="Enter Pin Code" />
           </div>
         </div>
         {/* Landmark / Location */}
@@ -98,14 +98,14 @@ function AddressFormCard({
             <label className={labelCls}>Landmark</label>
             <div className="relative">
               <Landmark className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={draft.landmark} onChange={(e) => setDraft({ ...draft, landmark: e.target.value })} className={inputIconCls} placeholder="Landmark" />
+              <input type="text" value={draft.landmark} onChange={(e) => setDraft({ ...draft, landmark: e.target.value })} className={inputIconCls} placeholder="Enter Landmark" />
             </div>
           </div>
           <div className="space-y-1">
             <label className={labelCls}>Location</label>
             <div className="relative">
               <MapPin className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground dark:text-slate-500" />
-              <input type="text" value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} className={inputIconCls} placeholder="Location" />
+              <input type="text" value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} className={inputIconCls} placeholder="Enter Location" />
             </div>
           </div>
         </div>

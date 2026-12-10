@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { toast } from "sonner";
 import { getStoredUser } from "@/lib/auth-store";
 
@@ -355,8 +355,125 @@ export const DEFAULT_ORGANIZATION_DATA: OrganizationData = {
   verificationLevel: 2,
 };
 
+const EMPTY_ADDRESS: AddressDetails = {
+  companyName: "",
+  address: "",
+  city: "",
+  state: "",
+  country: "",
+  pinCode: "",
+  landmark: "",
+  location: "",
+};
+
+export const EMPTY_ORGANIZATION_DATA: OrganizationData = {
+  logoUrl: null,
+  bannerUrl: null,
+  companyName: "",
+  tradeName: "",
+  businessType: "",
+  natureOfBusiness: "",
+  tagline: "",
+  employeeRange: "",
+  annualRevenue: "",
+  establishedYear: "",
+  website: "",
+  country: "",
+  businessSize: "",
+  natureOfBusinessTypes: [],
+  geographicalServiceAreas: [],
+  supplyCapabilities: [],
+  servedCountries: [],
+  companyAddress: { ...EMPTY_ADDRESS },
+  billingAddress: { ...EMPTY_ADDRESS },
+  billingSameAsCompany: true,
+  headquarters: "",
+  marketsServed: "",
+  operatingHours: "",
+  timezone: "",
+  isExporting: false,
+  facilityAddress: { ...EMPTY_ADDRESS },
+  socialLinks: [],
+  profileVisibility: "public",
+  registeredAddress: { ...EMPTY_ADDRESS },
+  billingAddresses: [],
+  shippingAddresses: [],
+  gstin: "",
+  pan: "",
+  taxpayerType: "",
+  taxJurisdiction: "",
+  gstLegalName: "",
+  isGstinVerified: false,
+  registrationDate: "",
+  principalAddress: "",
+  natureOfTaxBusiness: "",
+  gstStatus: "",
+  gstConstitution: "",
+  gstTradeName: "",
+  centreJurisdiction: "",
+  stateJurisdictionCode: "",
+  centreJurisdictionCode: "",
+  gstStateJurisdiction: "",
+  additionalPlacesOfBusiness: "",
+  fieldVisitConducted: "",
+  cancellationDate: "",
+  aadhaarAuthStatus: "",
+  einvoiceApplicable: "",
+  gstComplianceScore: "",
+  lastGstr1Filed: "",
+  lastGstr3bFiled: "",
+  cin: "",
+  isCinVerified: false,
+  cinCompanyName: "",
+  cinStatus: "",
+  companyClass: "",
+  companyCategory: "",
+  companySubCategory: "",
+  incorporationDate: "",
+  incorporationCountry: "",
+  registeredState: "",
+  rocCode: "",
+  authorizedCapital: "",
+  paidUpCapital: "",
+  registeredOfficeAddress: "",
+  companyEmail: "",
+  whetherListed: "",
+  lastAgmDate: "",
+  lastBalanceSheetDate: "",
+  numberOfDirectors: "",
+  principalBusinessActivityCode: "",
+  principalBusinessActivity: "",
+  registrationNumber: "",
+  legalBusinessName: "",
+  legalEntityType: "",
+  dateOfIncorporation: "",
+  businessRegistrationNumber: "",
+  registrationAuthority: "",
+  registrationStatus: "",
+  panHolderName: "",
+  gstRegistrationStatus: "",
+  gstRegistrationState: "",
+  gstBusinessConstitution: "",
+  otherTaxRegistrations: [],
+  authorizedRepName: "",
+  authorizedRepDesignation: "",
+  authorizedRepRelationship: "",
+  authorizedRepType: "",
+  authorizationStatus: "",
+  govRegistrations: [],
+  bankAccountHolderName: "",
+  bankAccountType: "",
+  bankName: "",
+  bankAccountNumber: "",
+  bankIfsc: "",
+  bankVerificationStatus: "",
+  overallVerificationStatus: "",
+  verificationLevel: 0,
+};
+
 interface OrganizationContextValue {
   data: OrganizationData;
+  isRecruiterPortal: boolean;
   updateData: (updates: Partial<OrganizationData>) => void;
   updateCompanyAddress: (addressUpdates: Partial<AddressDetails>) => void;
   updateBillingAddress: (addressUpdates: Partial<AddressDetails>) => void;
@@ -388,59 +505,76 @@ interface OrganizationContextValue {
 }
 
 const STORAGE_KEY = "webuos_organization_profile_data";
+const RECRUITER_STORAGE_KEY = "jobson_organization_profile_data_recruiter";
 
 const OrganizationContext = createContext<OrganizationContextValue | null>(null);
 
-export function OrganizationProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<OrganizationData>(DEFAULT_ORGANIZATION_DATA);
+export function OrganizationProvider({
+  children,
+  isRecruiterPortal = false,
+}: {
+  children: ReactNode;
+  isRecruiterPortal?: boolean;
+}) {
+  const activeStorageKey = isRecruiterPortal ? RECRUITER_STORAGE_KEY : STORAGE_KEY;
+  const activeStorageKeyRef = useRef(activeStorageKey);
+  activeStorageKeyRef.current = activeStorageKey;
+  const baseDefaults = isRecruiterPortal ? EMPTY_ORGANIZATION_DATA : DEFAULT_ORGANIZATION_DATA;
+
+  const [data, setData] = useState<OrganizationData>(baseDefaults);
   const [isSaving, setIsSaving] = useState(false);
   const [isVerifyingGstin, setIsVerifyingGstin] = useState(false);
   const [isVerifyingCin, setIsVerifyingCin] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
 
-  // Hydrate from localStorage on client mount
+  // Hydrate from localStorage on client mount and when portal switches
   useEffect(() => {
+    const defaults = isRecruiterPortal ? EMPTY_ORGANIZATION_DATA : DEFAULT_ORGANIZATION_DATA;
+    let nextData: OrganizationData = defaults;
     try {
       if (typeof window !== "undefined") {
-        const cached = localStorage.getItem(STORAGE_KEY);
+        const cached = localStorage.getItem(activeStorageKey);
         if (cached) {
           const parsed = JSON.parse(cached);
-          setData((prev) => ({
-            ...prev,
+          nextData = {
+            ...defaults,
             ...parsed,
             companyAddress: {
-              ...DEFAULT_ORGANIZATION_DATA.companyAddress,
+              ...defaults.companyAddress,
               ...(parsed.companyAddress || {}),
             },
             billingAddress: {
-              ...DEFAULT_ORGANIZATION_DATA.billingAddress,
+              ...defaults.billingAddress,
               ...(parsed.billingAddress || {}),
             },
             facilityAddress: {
-              ...DEFAULT_ORGANIZATION_DATA.facilityAddress,
+              ...defaults.facilityAddress,
               ...(parsed.facilityAddress || {}),
             },
             billingSameAsCompany:
               parsed.billingSameAsCompany !== undefined
                 ? parsed.billingSameAsCompany
-                : DEFAULT_ORGANIZATION_DATA.billingSameAsCompany,
-          }));
+                : defaults.billingSameAsCompany,
+          };
         }
       }
     } catch {
       // ignore JSON parse or localStorage errors
     } finally {
-      const storedUser = getStoredUser();
-      const storedCompany = storedUser?.companyName;
-      if (storedCompany) {
-        setData((prev) => ({
-          ...prev,
-          companyName: storedCompany,
-        }));
+      if (!isRecruiterPortal) {
+        const storedUser = getStoredUser();
+        const storedCompany = storedUser?.companyName;
+        if (storedCompany) {
+          nextData = {
+            ...nextData,
+            companyName: storedCompany,
+          };
+        }
       }
+      setData(nextData);
       setIsHydrated(true);
     }
-  }, []);
+  }, [activeStorageKey, isRecruiterPortal]);
 
   // Update in-memory state and sync to localStorage
   const updateData = useCallback((updates: Partial<OrganizationData>) => {
@@ -448,7 +582,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       const next = { ...prev, ...updates };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -470,7 +604,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -487,7 +621,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       const updated = { ...prev, [key]: next };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(updated));
         }
       } catch {
         // ignore
@@ -513,7 +647,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -532,7 +666,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -551,7 +685,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -562,7 +696,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
 
   // ─── Address Master helpers ───
   const persist = (next: OrganizationData) => {
-    try { if (typeof window !== "undefined") localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    try { if (typeof window !== "undefined") localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next)); } catch { /* ignore */ }
   };
 
   const updateRegisteredAddress = useCallback((addressUpdates: Partial<AddressDetails>) => {
@@ -633,7 +767,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       };
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(next));
         }
       } catch {
         // ignore
@@ -783,7 +917,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       await new Promise((res) => setTimeout(res, 600));
       try {
         if (typeof window !== "undefined") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          localStorage.setItem(activeStorageKeyRef.current, JSON.stringify(data));
         }
       } catch {
         // ignore
@@ -798,6 +932,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     <OrganizationContext.Provider
       value={{
         data,
+        isRecruiterPortal,
         updateData,
         updateCompanyName,
         updateCompanyAddress,

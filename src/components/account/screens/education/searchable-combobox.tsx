@@ -11,6 +11,7 @@ export interface ComboboxOption {
   value: string;
   label: string;
   group?: string;
+  icon?: React.ReactNode;
 }
 
 interface SearchableComboboxProps {
@@ -23,6 +24,7 @@ interface SearchableComboboxProps {
   allowManualEntry?: boolean;
   manualEntryPlaceholder?: string;
   showSearchIcon?: boolean;
+  chevronPosition?: "left" | "right";
   selectedValues?: string[];
   keepOpenOnSelect?: boolean;
   className?: string;
@@ -47,6 +49,7 @@ export function SearchableCombobox({
   allowManualEntry = false,
   manualEntryPlaceholder = "Enter manually…",
   showSearchIcon = false,
+  chevronPosition = "right",
   selectedValues,
   keepOpenOnSelect = false,
   className,
@@ -98,6 +101,11 @@ export function SearchableCombobox({
   const isSelectedVal = (val: string) =>
     selectedValues ? selectedValues.includes(val) : value === val;
 
+  const selectedOption = React.useMemo(
+    () => (value ? normalized.find((o) => o.value === value) : undefined),
+    [value, normalized]
+  );
+
   const triggerLabel = React.useMemo(() => {
     if (selectedValues && selectedValues.length > 0) {
       return selectedValues
@@ -105,9 +113,8 @@ export function SearchableCombobox({
         .join(", ");
     }
     if (!value) return null;
-    const found = normalized.find((o) => o.value === value);
-    return found ? found.label : value; // show custom/manual value as-is
-  }, [value, selectedValues, normalized]);
+    return selectedOption ? selectedOption.label : value; // show custom/manual value as-is
+  }, [value, selectedValues, normalized, selectedOption]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -126,12 +133,20 @@ export function SearchableCombobox({
           )}
         >
           <span className="flex min-w-0 items-center gap-2 truncate">
+            {chevronPosition === "left" && (
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+            )}
             {showSearchIcon && (
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             )}
+            {selectedOption?.icon && (
+              <span className="flex shrink-0 items-center">{selectedOption.icon}</span>
+            )}
             <span className="truncate">{triggerLabel || placeholder}</span>
           </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          {chevronPosition === "right" && (
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -178,7 +193,13 @@ export function SearchableCombobox({
             </div>
           </div>
         ) : (
-          <Command>
+          <Command
+            filter={(itemValue, search) => {
+              const q = search.trim().toLowerCase();
+              if (!q) return 1;
+              return itemValue.toLowerCase().includes(q) ? 1 : 0;
+            }}
+          >
             <CommandInput
               placeholder={searchPlaceholder}
               value={searchQuery}
@@ -205,7 +226,7 @@ export function SearchableCombobox({
                       {items.map((o) => (
                         <CommandItem
                           key={o.value}
-                          value={`${o.label} ${o.value}`}
+                          value={o.label}
                           onSelect={() => handleSelect(o.value)}
                           className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                         >
@@ -215,6 +236,7 @@ export function SearchableCombobox({
                               isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                             )}
                           />
+                          {o.icon && <span className="mr-2 flex shrink-0 items-center">{o.icon}</span>}
                           {o.label}
                         </CommandItem>
                       ))}
@@ -225,7 +247,7 @@ export function SearchableCombobox({
                     {normalized.map((o) => (
                       <CommandItem
                         key={o.value}
-                        value={`${o.label} ${o.value}`}
+                        value={o.label}
                         onSelect={() => handleSelect(o.value)}
                         className="cursor-pointer rounded-lg px-2.5 py-2 text-xs data-[selected=true]:bg-violet-500/10 data-[selected=true]:text-foreground dark:data-[selected=true]:bg-violet-500/20"
                       >
@@ -235,6 +257,7 @@ export function SearchableCombobox({
                             isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                           )}
                         />
+                        {o.icon && <span className="mr-2 flex shrink-0 items-center">{o.icon}</span>}
                         {o.label}
                       </CommandItem>
                     ))}

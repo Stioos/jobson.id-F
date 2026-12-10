@@ -87,7 +87,8 @@ export function PartnerIndustryStep({
               onChange={onChangePrimaryIndustry}
               placeholder="Select primary industry"
               searchPlaceholder="Search primary industry..."
-              showSearchIcon
+              allowManualEntry
+              manualEntryPlaceholder="Enter primary industry"
             />
           </RegistrationField>
 
@@ -106,7 +107,6 @@ export function PartnerIndustryStep({
               searchPlaceholder="Search sub-sector..."
               emptyText="Select a Primary Industry first."
               disabled={!form.primaryIndustry}
-              showSearchIcon
             />
           </RegistrationField>
 
@@ -149,7 +149,6 @@ export function PartnerIndustryStep({
               searchPlaceholder="Search service category..."
               emptyText="Select an Industry Sub-sector first."
               disabled={!form.industrySubSector}
-              showSearchIcon
             />
           </RegistrationField>
 
@@ -168,7 +167,6 @@ export function PartnerIndustryStep({
               searchPlaceholder="Search domain..."
               emptyText="Select a Business / Service Category first."
               disabled={!form.businessServiceCategory}
-              showSearchIcon
             />
           </RegistrationField>
 

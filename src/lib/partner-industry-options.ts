@@ -16,7 +16,6 @@ export const PRIMARY_INDUSTRIES: string[] = [
   "Energy & Utilities",
   "Logistics & Supply Chain",
   "Hospitality & Tourism",
-  "Other",
 ];
 
 export const INDUSTRY_SUBSECTORS_BY_PRIMARY: Record<string, string[]> = {
