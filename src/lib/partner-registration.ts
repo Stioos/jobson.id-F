@@ -121,6 +121,7 @@ export interface PartnerFormState {
   expectedStudents: string;
   preferredCity: string;
   preferredState: string;
+  preferredCountry: string;
   district: string;
   pinCodes: string;
   targetMarket: string;
@@ -253,6 +254,7 @@ export const INITIAL_PARTNER_FORM: PartnerFormState = {
   expectedStudents: "",
   preferredCity: "",
   preferredState: "",
+  preferredCountry: "India",
   district: "",
   pinCodes: "",
   targetMarket: "",
@@ -1132,7 +1134,7 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
     if (!f.country.trim()) e.country = "Country is required.";
     if (!f.preferredCity.trim()) e.preferredCity = "Preferred city is required.";
     if (!f.preferredState.trim()) e.preferredState = "Preferred state is required.";
-    const pinErr = validatePinCodesInput(f.pinCodes, f.country);
+    const pinErr = validatePinCodesInput(f.pinCodes, f.preferredCountry || f.country);
     if (pinErr) e.pinCodes = pinErr;
   } else if (stepId === "experience") {
     if (!f.isNewEntrant && f.experienceAreas.length === 0) {

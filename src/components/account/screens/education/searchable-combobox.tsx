@@ -24,6 +24,7 @@ interface SearchableComboboxProps {
   allowManualEntry?: boolean;
   manualEntryPlaceholder?: string;
   showSearchIcon?: boolean;
+  chevronPosition?: "left" | "right";
   selectedValues?: string[];
   keepOpenOnSelect?: boolean;
   className?: string;
@@ -48,6 +49,7 @@ export function SearchableCombobox({
   allowManualEntry = true,
   manualEntryPlaceholder = "Enter manually…",
   showSearchIcon = false,
+  chevronPosition = "right",
   selectedValues,
   keepOpenOnSelect = false,
   className,
@@ -99,10 +101,10 @@ export function SearchableCombobox({
   const isSelectedVal = (val: string) =>
     selectedValues ? selectedValues.includes(val) : value === val;
 
-  const selectedOption = React.useMemo(() => {
-    if (!value) return undefined;
-    return normalized.find((o) => o.value === value);
-  }, [value, normalized]);
+  const selectedOption = React.useMemo(
+    () => (value ? normalized.find((o) => o.value === value) : undefined),
+    [value, normalized]
+  );
 
   const triggerLabel = React.useMemo(() => {
     if (selectedValues && selectedValues.length > 0) {
@@ -113,7 +115,6 @@ export function SearchableCombobox({
     if (!value) return null;
     return selectedOption ? selectedOption.label : value; // show custom/manual value as-is
   }, [value, selectedValues, normalized, selectedOption]);
-
   const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled || open || normalized.length === 0) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -149,20 +150,27 @@ export function SearchableCombobox({
           )}
         >
           <span className="flex min-w-0 items-center gap-2 truncate">
+            {chevronPosition === "left" && (
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+            )}
             {showSearchIcon && (
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             )}
             {selectedOption?.icon && (
-              <span className="shrink-0">{selectedOption.icon}</span>
+              <span className="flex shrink-0 items-center">{selectedOption.icon}</span>
             )}
             <span className="truncate">{triggerLabel || placeholder}</span>
           </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          {chevronPosition === "right" && (
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         className="w-[var(--radix-popover-trigger-width)] min-w-[260px] max-w-[92vw] rounded-xl border border-border bg-popover p-0 shadow-xl dark:border-white/10"
         align="start"
+        side="bottom"
+        avoidCollisions={false}
       >
         {manualMode ? (
           <div className="flex flex-col gap-2 p-2">
@@ -247,7 +255,7 @@ export function SearchableCombobox({
                               isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                             )}
                           />
-                          {o.icon && <span className="mr-2 shrink-0">{o.icon}</span>}
+                          {o.icon && <span className="mr-2 flex shrink-0 items-center">{o.icon}</span>}
                           <span className="truncate">{o.label}</span>
                         </CommandItem>
                       ))}
@@ -268,7 +276,7 @@ export function SearchableCombobox({
                             isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {o.icon && <span className="mr-2 shrink-0">{o.icon}</span>}
+                        {o.icon && <span className="mr-2 flex shrink-0 items-center">{o.icon}</span>}
                         <span className="truncate">{o.label}</span>
                       </CommandItem>
                     ))}

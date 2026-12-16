@@ -1032,6 +1032,11 @@ export function AccountDashboard() {
                         {tcCompletionPct}%
                       </span>
                     )}
+                    {group.title === "Partner Registration" && partnerCompletionPct !== null && (
+                      <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                        {partnerCompletionPct}%
+                      </span>
+                    )}
                     {group.title === "Recruiter Registration" && recruiterCompletionPct !== null && (
                       <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                         {recruiterCompletionPct}%
@@ -1242,6 +1247,11 @@ export function AccountDashboard() {
                       {group.title === "Authorized Training Centre" && tcCompletionPct !== null && (
                         <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                           {tcCompletionPct}%
+                        </span>
+                      )}
+                      {group.title === "Partner Registration" && partnerCompletionPct !== null && (
+                        <span className="shrink-0 rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                          {partnerCompletionPct}%
                         </span>
                       )}
                       {group.title === "Recruiter Registration" && recruiterCompletionPct !== null && (

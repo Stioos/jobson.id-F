@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, CheckCircle2, Info } from "lucide-react";
+import { ArrowUpRight, Calendar, CheckCircle2, Info } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -122,7 +123,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("centreOwnership", v)}
                 placeholder="Select ownership type"
                 searchPlaceholder="Search ownership..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Centre address" required error={showError("centreAddress")} htmlFor={`p-caddr-${variant}`} className="md:col-span-2">
@@ -150,11 +150,25 @@ export function PartnerModelFields({
                     onChange={(v) => setField("centreReadiness", v)}
                     placeholder="Select readiness status"
                     searchPlaceholder="Search status..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Preferred inspection availability (optional)" htmlFor="p-inspect-date">
-                  <Input id="p-inspect-date" type="date" className={regInputCls} value={form.inspectionAvailability} onChange={(e) => setField("inspectionAvailability", e.target.value)} />
+                  <div className="relative">
+                    <Calendar
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="p-inspect-date"
+                      type="date"
+                      className={cn(
+                        regInputCls,
+                        "pl-9 uppercase [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-9 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                      )}
+                      value={form.inspectionAvailability}
+                      onChange={(e) => setField("inspectionAvailability", e.target.value)}
+                    />
+                  </div>
                 </RegistrationField>
                 <RegistrationField label="Classrooms" error={showError("centreClassrooms")} htmlFor="p-cclass">
                   <Input id="p-cclass" type="number" min={0} className={regInputCls} placeholder="e.g. 2" value={form.centreClassrooms} onChange={(e) => setField("centreClassrooms", e.target.value)} />
@@ -228,7 +242,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("expectedMonthlyRevenue", v)}
                 placeholder="Select monthly delivery capacity"
                 searchPlaceholder="Search capacity..."
-                showSearchIcon
               />
             </RegistrationField>
             {isFull && (
@@ -240,7 +253,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceDeliveryModel", v)}
                     placeholder="Select engagement model"
                     searchPlaceholder="Search model..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="SLA & support coverage window (optional)">
@@ -250,7 +262,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceSlaWindow", v)}
                     placeholder="Select support SLA window"
                     searchPlaceholder="Search SLA..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Client coverage segment (optional)">
@@ -260,7 +271,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("serviceClientCoverage", v)}
                     placeholder="Select client coverage"
                     searchPlaceholder="Search client coverage..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </>
@@ -315,7 +325,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("techPartnerTier", v)}
                     placeholder="Select OEM tier"
                     searchPlaceholder="Search tier..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Certified engineers on bench (optional)" error={showError("certifiedEngineersCount")} htmlFor="p-cert-eng">
@@ -336,7 +345,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("techSupportModel", v)}
                     placeholder="Select technical support model"
                     searchPlaceholder="Search support model..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </div>
@@ -391,7 +399,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("aiDeploymentPreference", v)}
                     placeholder="Select deployment mode"
                     searchPlaceholder="Search deployment mode..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="Sample POC / GitHub / case study URL (optional)" error={showError("aiPortfolioUrl")} htmlFor="p-ai-url">
@@ -454,7 +461,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("recruiterTeamSize", v)}
                 placeholder="Select recruiter team size"
                 searchPlaceholder="Search team size..."
-                showSearchIcon
               />
             </RegistrationField>
             <RegistrationField label="Annual placements" required error={showError("annualPlacements")} htmlFor={`p-rc-placed-${variant}`}>
@@ -464,7 +470,6 @@ export function PartnerModelFields({
                 onChange={(v) => setField("annualPlacements", v)}
                 placeholder="Select annual placements"
                 searchPlaceholder="Search annual volume..."
-                showSearchIcon
               />
             </RegistrationField>
             {isFull && (
@@ -476,7 +481,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("avgTimeToFill", v)}
                     placeholder="Select average turnaround"
                     searchPlaceholder="Search timeframe..."
-                    showSearchIcon
                   />
                 </RegistrationField>
                 <RegistrationField label="ATS / hiring platform used (optional)">
@@ -486,7 +490,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("atsPlatformUsed", v)}
                     placeholder="Select ATS / CRM tool"
                     searchPlaceholder="Search ATS..."
-                    showSearchIcon
                     allowManualEntry
                     manualEntryPlaceholder="Enter custom ATS"
                   />
@@ -498,7 +501,6 @@ export function PartnerModelFields({
                     onChange={(v) => setField("employerNetworkSize", v)}
                     placeholder="Select employer network scale"
                     searchPlaceholder="Search employer scale..."
-                    showSearchIcon
                   />
                 </RegistrationField>
               </>

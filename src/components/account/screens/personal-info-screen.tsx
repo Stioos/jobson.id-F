@@ -312,23 +312,23 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone, i
   }, [isRecruiterPortal, initialEmail, initialPhone, personalInfoStorageKey]);
 
   // Basic profile details
-  const [jobTitle, setJobTitle] = useState(isRecruiterPortal ? "" : "Managing Director & Founder");
-  const [headline, setHeadline] = useState(isRecruiterPortal ? "" : "Transforming Data into Growth | Business Intelligence | Revenue-Driven Sales & Marketing | Procurement & Supply Chains | Product Design & Development | Strategy & Process Excellence | End-to-End Manufacturing Solutions");
-  const [pronouns, setPronouns] = useState(isRecruiterPortal ? "" : "he/him");
-  const [gender, setGender] = useState(isRecruiterPortal ? "" : "male");
-  const [dob, setDob] = useState(isRecruiterPortal ? "" : "1995-08-14");
+  const [jobTitle, setJobTitle] = useState("");
+  const [headline, setHeadline] = useState("");
+  const [pronouns, setPronouns] = useState("");
+  const [gender, setGender] = useState("");
+  const [dob, setDob] = useState("");
 
   // Address
-  const [addressLine, setAddressLine] = useState(isRecruiterPortal ? "" : "12, MG Road, Brigade Tower");
-  const [country, setCountry] = useState(isRecruiterPortal ? "" : "India");
-  const [state, setState] = useState(isRecruiterPortal ? "" : "Karnataka");
-  const [city, setCity] = useState(isRecruiterPortal ? "" : "Bengaluru");
-  const [pincode, setPincode] = useState(isRecruiterPortal ? "" : "560001");
-  const [landmark, setLandmark] = useState(isRecruiterPortal ? "" : "Opp. Trinity Metro Station");
-  const [areaName, setAreaName] = useState(isRecruiterPortal ? "" : "MG Road / Halasuru");
+  const [addressLine, setAddressLine] = useState("");
+  const [country, setCountry] = useState("");
+  const [state, setState] = useState("");
+  const [city, setCity] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [landmark, setLandmark] = useState("");
+  const [areaName, setAreaName] = useState("");
 
   // Languages
-  const [languages, setLanguages] = useState<string[]>(isRecruiterPortal ? [] : ["English", "Hindi", "Kannada", "Telugu"]);
+  const [languages, setLanguages] = useState<string[]>([]);
   const [newLanguage, setNewLanguage] = useState("");
   const [pinSuggestedCities, setPinSuggestedCities] = useState<string[]>([]);
   const [isLookingUpPin, setIsLookingUpPin] = useState(false);
@@ -482,16 +482,8 @@ export function PersonalInfoScreen({ email: initialEmail, phone: initialPhone, i
   }, [pincode, country, selectedCountryObj]);
 
   // Social links
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(
-    isRecruiterPortal
-      ? []
-      : [
-          { id: "s1", platform: "LinkedIn", url: "https://linkedin.com/in/harshadeep" },
-          { id: "s2", platform: "X (Twitter)", url: "https://x.com/harshadeep" },
-          { id: "s3", platform: "GitHub", url: "https://github.com/harshadeep" },
-        ]
-  );
-  const [newSocialPlatform, setNewSocialPlatform] = useState(isRecruiterPortal ? "" : "LinkedIn");
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [newSocialPlatform, setNewSocialPlatform] = useState("");
   const [newSocialUrl, setNewSocialUrl] = useState("");
   const [socialUrlError, setSocialUrlError] = useState<string | null>(null);
 

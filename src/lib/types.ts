@@ -585,6 +585,7 @@ export interface NavItem {
   label: string;
   icon: string;
   badge?: string | number;
+  hidden?: boolean;
   /** Optional sub-items. When present, this item acts as a main category
    *  that expands/collapses to reveal children. Max 6 children per item. */
   children?: NavItem[];
