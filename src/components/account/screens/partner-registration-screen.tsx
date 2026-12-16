@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   INDIAN_STATES,
@@ -38,6 +39,7 @@ import {
   computePartnerCompletion, computePartnerScore, formatInvestmentLabel,
   formatMarketingLabel, hydratePartnerForm,
   normalizeOwnershipValue, resolvePartnerStepMeta, validatePartnerStep,
+  validateGstinValue, validatePanValue,
   type PartnerFormState, type PartnerRegModel, type PartnerSectionNavId, type UploadedPartnerDoc,
 } from "@/lib/partner-registration";
 import { COUNTRY_CODES } from "@/lib/university-registration";
@@ -69,6 +71,29 @@ import {
   getDistrictsForIndianState,
   fetchCitiesForIndianDistrictWithPins,
 } from "@/lib/world-geo";
+
+const ORDERED_WORLD_COUNTRIES = (() => {
+  const india = WORLD_COUNTRIES.find((c) => c.isoCode === "IN");
+  const others = WORLD_COUNTRIES.filter((c) => c.isoCode !== "IN").sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  return india ? [india, ...others] : others;
+})();
+
+function PartnerCountryFlag({ isoCode, fallback }: { isoCode: string; fallback?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !isoCode) {
+    return <span className="text-xs leading-none">{fallback || isoCode}</span>;
+  }
+  return (
+    <img
+      src={`https://flagcdn.com/w20/${isoCode.toLowerCase()}.png`}
+      alt={isoCode}
+      className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-black/10 dark:ring-white/10"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 export type RecruiterSectionNavId =
   | "recruiter-basic"
@@ -155,6 +180,8 @@ export function PartnerRegistrationScreen({
   const [pinSurroundingCities, setPinSurroundingCities] = useState<string[]>([]);
   const [pinSurroundingLabel, setPinSurroundingLabel] = useState<string>("");
   const [isFetchingDistrictCities, setIsFetchingDistrictCities] = useState(false);
+  const [gstinVerifyState, setGstinVerifyState] = useState<{ status: "idle" | "verified" | "error"; message?: string }>({ status: "idle" });
+  const [panVerifyState, setPanVerifyState] = useState<{ status: "idle" | "verified" | "error"; message?: string }>({ status: "idle" });
   const zipLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const navIdx = Math.max(0, PARTNER_NAV_ORDER.indexOf(normalizedSection));
@@ -599,20 +626,6 @@ export function PartnerRegistrationScreen({
     );
   };
 
-  if (submittedResult) {
-    return (
-      <RegistrationSuccessView
-        applicationNo={submittedResult.applicationNo}
-        score={submittedResult.score}
-        scoreGrade={submittedResult.grade}
-        portalLabel={effectivePrefix === "recruiter" ? "Recruiter Portal" : "Partner Portal"}
-        accent="cyan"
-        onEditAgain={() => setSubmittedResult(null)}
-        onSwitchPortal={() => onNavigate?.("account-type")}
-      />
-    );
-  }
-
   const partnerDocRequirements = buildPartnerDocumentRequirements(form);
   const partnerDocGroups = (() => {
     const map = new Map<string, DynamicDocumentRequirement[]>();
@@ -762,6 +775,20 @@ export function PartnerRegistrationScreen({
     { key: "financeTeam", label: "Finance & Accounts" },
   ];
 
+  if (submittedResult) {
+    return (
+      <RegistrationSuccessView
+        applicationNo={submittedResult.applicationNo}
+        score={submittedResult.score}
+        scoreGrade={submittedResult.grade}
+        portalLabel={effectivePrefix === "recruiter" ? "Recruiter Portal" : "Partner Portal"}
+        accent="cyan"
+        onEditAgain={() => setSubmittedResult(null)}
+        onSwitchPortal={() => onNavigate?.("account-type")}
+      />
+    );
+  }
+
   return (
     <RegistrationStepCard
       sectionTitle={currentMeta.title}
@@ -896,9 +923,10 @@ export function PartnerRegistrationScreen({
                   {isRecruiter ? (
                     <div className="w-52 shrink-0">
                       <SearchableCombobox
-                        options={WORLD_COUNTRIES.map((c) => ({
+                        options={ORDERED_WORLD_COUNTRIES.map((c) => ({
                           value: c.isoCode,
-                          label: `${c.flag} ${c.name} (${c.dialCode})`,
+                          label: `${c.name} (${c.dialCode})`,
+                          icon: <PartnerCountryFlag isoCode={c.isoCode} fallback={c.flag} />,
                         }))}
                         value={selectedWorldCountry?.isoCode || ""}
                         onChange={handlePhoneCountrySelect}
@@ -936,17 +964,19 @@ export function PartnerRegistrationScreen({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {isRecruiter ? (
                 <>
-                  <RegistrationField label="Country" htmlFor="p-country">
+                  <RegistrationField label="Country" required error={showError("country")} htmlFor="p-country">
                     <SearchableCombobox
-                      options={WORLD_COUNTRIES.map((c) => ({
+                      options={ORDERED_WORLD_COUNTRIES.map((c) => ({
                         value: c.name,
-                        label: `${c.flag} ${c.name} (${c.dialCode})`,
+                        label: c.name,
+                        icon: <PartnerCountryFlag isoCode={c.isoCode} fallback={c.flag} />,
                       }))}
                       value={form.country}
                       onChange={handleCountryChange}
                       placeholder="Select country"
                       searchPlaceholder="Search country..."
                       showSearchIcon
+                      className={cn(showError("country") && "border-rose-500")}
                     />
                   </RegistrationField>
                   <RegistrationField label="State" required error={showError("state")} htmlFor="p-state">
@@ -1275,7 +1305,13 @@ export function PartnerRegistrationScreen({
           <div className="space-y-2.5">
             <RegistrationGroupLabel>Billing &amp; Working Capital</RegistrationGroupLabel>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <RegistrationCheckTile checked={form.gstRegistered} onCheckedChange={(v) => setField("gstRegistered", v)}>
+              <RegistrationCheckTile
+                checked={form.gstRegistered}
+                onCheckedChange={(v) => {
+                  setField("gstRegistered", v);
+                  markStepDirty();
+                }}
+              >
                 GST Registered
               </RegistrationCheckTile>
               <RegistrationCheckTile checked={form.workingCapitalReady} onCheckedChange={(v) => setField("workingCapitalReady", v)}>
@@ -1284,23 +1320,109 @@ export function PartnerRegistrationScreen({
             </div>
             {isRecruiter && (
               <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
-                <RegistrationField label="GSTIN / Tax Registration No. (optional)" htmlFor="p-fin-gstin">
-                  <Input
-                    id="p-fin-gstin"
-                    className={cn(regInputCls, "uppercase placeholder:normal-case")}
-                    placeholder="Enter GSTIN / Tax Registration No."
-                    value={form.gstin}
-                    onChange={(e) => setField("gstin", e.target.value)}
-                  />
+                <RegistrationField
+                  label={form.gstRegistered ? "GSTIN / Tax Registration No." : "GSTIN / Tax Registration No. (optional)"}
+                  required={form.gstRegistered}
+                  error={showError("gstin") ?? (gstinVerifyState.status === "error" ? gstinVerifyState.message ?? null : null)}
+                  htmlFor="p-fin-gstin"
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      id="p-fin-gstin"
+                      className={cn(
+                        regInputCls,
+                        "flex-1 uppercase placeholder:normal-case",
+                        (showError("gstin") || gstinVerifyState.status === "error") && "border-rose-500 focus-visible:border-rose-500",
+                        gstinVerifyState.status === "verified" && "border-emerald-500/60"
+                      )}
+                      placeholder="Enter GSTIN / Tax Registration No."
+                      value={form.gstin}
+                      onChange={(e) => {
+                        setField("gstin", e.target.value.toUpperCase());
+                        if (gstinVerifyState.status !== "idle") setGstinVerifyState({ status: "idle" });
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        const res = validateGstinValue(form.gstin);
+                        if (res.valid) {
+                          setField("gstin", res.normalized);
+                          if (!form.panNumber.trim() && res.embeddedPan) {
+                            setField("panNumber", res.embeddedPan);
+                            setPanVerifyState({
+                              status: "verified",
+                              message: `Auto-filled & verified from GSTIN (${res.embeddedPan})`,
+                            });
+                          }
+                          const msg = `Valid GSTIN · State Code ${res.stateCode} · PAN ${res.embeddedPan}`;
+                          setGstinVerifyState({ status: "verified", message: msg });
+                          toast.success(msg);
+                        } else {
+                          const msg = res.error || "Invalid GSTIN.";
+                          setGstinVerifyState({ status: "error", message: msg });
+                          toast.error(msg);
+                        }
+                      }}
+                      className="h-11 shrink-0 rounded-xl border-cyan-500/40 px-4 text-xs font-semibold text-cyan-700 hover:bg-cyan-500/10 dark:text-cyan-300 cursor-pointer"
+                    >
+                      {gstinVerifyState.status === "verified" ? "Verified ✓" : "Verify"}
+                    </Button>
+                  </div>
+                  {gstinVerifyState.status === "verified" && gstinVerifyState.message && (
+                    <p className="mt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      {gstinVerifyState.message}
+                    </p>
+                  )}
                 </RegistrationField>
-                <RegistrationField label="Company PAN / Incorporation ID (optional)" htmlFor="p-fin-pan">
-                  <Input
-                    id="p-fin-pan"
-                    className={cn(regInputCls, "uppercase placeholder:normal-case")}
-                    placeholder="Enter Company PAN / Incorporation ID"
-                    value={form.panNumber}
-                    onChange={(e) => setField("panNumber", e.target.value)}
-                  />
+                <RegistrationField
+                  label="Company PAN / Incorporation ID (optional)"
+                  error={showError("panNumber") ?? (panVerifyState.status === "error" ? panVerifyState.message ?? null : null)}
+                  htmlFor="p-fin-pan"
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      id="p-fin-pan"
+                      className={cn(
+                        regInputCls,
+                        "flex-1 uppercase placeholder:normal-case",
+                        (showError("panNumber") || panVerifyState.status === "error") && "border-rose-500 focus-visible:border-rose-500",
+                        panVerifyState.status === "verified" && "border-emerald-500/60"
+                      )}
+                      placeholder="Enter Company PAN / Incorporation ID"
+                      value={form.panNumber}
+                      onChange={(e) => {
+                        setField("panNumber", e.target.value.toUpperCase());
+                        if (panVerifyState.status !== "idle") setPanVerifyState({ status: "idle" });
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        const res = validatePanValue(form.panNumber);
+                        if (res.valid) {
+                          setField("panNumber", res.normalized);
+                          const msg = `Valid PAN · Entity: ${res.entityType}`;
+                          setPanVerifyState({ status: "verified", message: msg });
+                          toast.success(msg);
+                        } else {
+                          const msg = res.error || "Invalid Company PAN.";
+                          setPanVerifyState({ status: "error", message: msg });
+                          toast.error(msg);
+                        }
+                      }}
+                      className="h-11 shrink-0 rounded-xl border-cyan-500/40 px-4 text-xs font-semibold text-cyan-700 hover:bg-cyan-500/10 dark:text-cyan-300 cursor-pointer"
+                    >
+                      {panVerifyState.status === "verified" ? "Verified ✓" : "Verify"}
+                    </Button>
+                  </div>
+                  {panVerifyState.status === "verified" && panVerifyState.message && (
+                    <p className="mt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      {panVerifyState.message}
+                    </p>
+                  )}
                 </RegistrationField>
               </div>
             )}
@@ -1312,17 +1434,19 @@ export function PartnerRegistrationScreen({
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {isRecruiter && (
-              <RegistrationField label="Country" htmlFor="p-territory-country">
+              <RegistrationField label="Country" required error={showError("country")} htmlFor="p-territory-country">
                 <SearchableCombobox
-                  options={WORLD_COUNTRIES.map((c) => ({
+                  options={ORDERED_WORLD_COUNTRIES.map((c) => ({
                     value: c.name,
-                    label: `${c.flag} ${c.name} (${c.dialCode})`,
+                    label: c.name,
+                    icon: <PartnerCountryFlag isoCode={c.isoCode} fallback={c.flag} />,
                   }))}
                   value={form.country}
                   onChange={handleCountryChange}
                   placeholder="Select country"
                   searchPlaceholder="Search country..."
                   showSearchIcon
+                  className={cn(showError("country") && "border-rose-500")}
                 />
               </RegistrationField>
             )}

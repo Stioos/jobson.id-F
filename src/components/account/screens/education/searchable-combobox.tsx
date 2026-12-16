@@ -11,6 +11,7 @@ export interface ComboboxOption {
   value: string;
   label: string;
   group?: string;
+  icon?: React.ReactNode;
 }
 
 interface SearchableComboboxProps {
@@ -44,7 +45,7 @@ export function SearchableCombobox({
   placeholder = "Select…",
   searchPlaceholder = "Search…",
   emptyText = "No results found.",
-  allowManualEntry = false,
+  allowManualEntry = true,
   manualEntryPlaceholder = "Enter manually…",
   showSearchIcon = false,
   selectedValues,
@@ -98,6 +99,11 @@ export function SearchableCombobox({
   const isSelectedVal = (val: string) =>
     selectedValues ? selectedValues.includes(val) : value === val;
 
+  const selectedOption = React.useMemo(() => {
+    if (!value) return undefined;
+    return normalized.find((o) => o.value === value);
+  }, [value, normalized]);
+
   const triggerLabel = React.useMemo(() => {
     if (selectedValues && selectedValues.length > 0) {
       return selectedValues
@@ -105,9 +111,25 @@ export function SearchableCombobox({
         .join(", ");
     }
     if (!value) return null;
-    const found = normalized.find((o) => o.value === value);
-    return found ? found.label : value; // show custom/manual value as-is
-  }, [value, selectedValues, normalized]);
+    return selectedOption ? selectedOption.label : value; // show custom/manual value as-is
+  }, [value, selectedValues, normalized, selectedOption]);
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled || open || normalized.length === 0) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const currentIdx = normalized.findIndex((o) => o.value === value);
+      const nextIdx =
+        e.key === "ArrowDown"
+          ? currentIdx < 0
+            ? 0
+            : (currentIdx + 1) % normalized.length
+          : currentIdx <= 0
+            ? normalized.length - 1
+            : currentIdx - 1;
+      onChange(normalized[nextIdx].value);
+    }
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -118,6 +140,7 @@ export function SearchableCombobox({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
+          onKeyDown={handleTriggerKeyDown}
           className={cn(
             "h-10 w-full justify-between rounded-xl border border-border bg-background px-3 text-xs font-normal text-foreground shadow-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:border-violet-500 focus-visible:ring-2 focus-visible:ring-violet-500/20 dark:border-white/10 dark:bg-slate-950/60 dark:text-white dark:hover:bg-white/[0.04]",
             open && "border-violet-500/60 ring-2 ring-violet-500/15",
@@ -128,6 +151,9 @@ export function SearchableCombobox({
           <span className="flex min-w-0 items-center gap-2 truncate">
             {showSearchIcon && (
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
+            {selectedOption?.icon && (
+              <span className="shrink-0">{selectedOption.icon}</span>
             )}
             <span className="truncate">{triggerLabel || placeholder}</span>
           </span>
@@ -221,7 +247,8 @@ export function SearchableCombobox({
                               isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                             )}
                           />
-                          {o.label}
+                          {o.icon && <span className="mr-2 shrink-0">{o.icon}</span>}
+                          <span className="truncate">{o.label}</span>
                         </CommandItem>
                       ))}
                     </CommandGroup>
@@ -241,7 +268,8 @@ export function SearchableCombobox({
                             isSelectedVal(o.value) ? "opacity-100" : "opacity-0"
                           )}
                         />
-                        {o.label}
+                        {o.icon && <span className="mr-2 shrink-0">{o.icon}</span>}
+                        <span className="truncate">{o.label}</span>
                       </CommandItem>
                     ))}
                   </CommandGroup>

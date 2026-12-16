@@ -880,7 +880,7 @@ export function AccountDashboard() {
             Top Header Bar
         ─────────────────────────────────────────────── */}
         <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md dark:border-white/10 dark:bg-[#070b14]/95">
-          <div className={cn("relative mx-auto flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-0 lg:px-0", detailsOnly ? "max-w-none" : "max-w-[1440px]")}>
+          <div className="relative mx-auto flex h-14 w-full max-w-none items-center gap-4 px-4 sm:px-6 lg:gap-0 lg:px-0">
             {!detailsOnly && (
               <span className="pointer-events-none absolute inset-y-0 left-72 hidden border-l border-border dark:border-white/10 lg:block" aria-hidden="true" />
             )}
@@ -977,7 +977,7 @@ export function AccountDashboard() {
         {/* ───────────────────────────────────────────────
             Main Workspace: Left Scrollable Sidebar + Screen Area
         ─────────────────────────────────────────────── */}
-        <div className={cn("mx-auto flex", detailsOnly || isHierarchyScreen ? "w-full max-w-none" : "max-w-[1440px]")}>
+        <div className="mx-auto flex w-full max-w-none">
           {/* Desktop Scrollable Sidebar */}
           {!detailsOnly && (
           <aside className="sticky top-14 hidden h-[calc(100vh-56px)] w-72 shrink-0 flex-col border-r border-border bg-card/60 backdrop-blur-md lg:flex dark:border-white/10 dark:bg-[#070b14]">

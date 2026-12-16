@@ -1002,6 +1002,78 @@ function parseCsvList(v: string): string[] {
 }
 
 /** Validate a single Partner Registration step; optional new fields never block unless invalid format is entered. */
+const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
+const PAN_ENTITY_TYPES: Record<string, string> = {
+  P: "Individual",
+  C: "Company",
+  H: "Hindu Undivided Family (HUF)",
+  F: "Firm / LLP",
+  A: "Association of Persons (AOP)",
+  T: "Trust",
+  B: "Body of Individuals (BOI)",
+  L: "Local Authority",
+  J: "Artificial Juridical Person",
+  G: "Government",
+};
+
+export function validateGstinValue(raw: string): {
+  valid: boolean;
+  normalized: string;
+  stateCode?: string;
+  embeddedPan?: string;
+  error?: string;
+} {
+  const normalized = (raw || "").trim().toUpperCase();
+  if (!normalized) {
+    return { valid: false, normalized, error: "GSTIN / Tax Registration No. is required." };
+  }
+  if (!GSTIN_RE.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: "Invalid GSTIN format. Expected 15 characters (e.g. 07AABCU9603R1ZV).",
+    };
+  }
+  const stateNum = Number(normalized.slice(0, 2));
+  if ((stateNum < 1 || stateNum > 38) && stateNum !== 97 && stateNum !== 99) {
+    return {
+      valid: false,
+      normalized,
+      error: "Invalid GSTIN state code (must be 01–38, 97, or 99).",
+    };
+  }
+  return {
+    valid: true,
+    normalized,
+    stateCode: normalized.slice(0, 2),
+    embeddedPan: normalized.slice(2, 12),
+  };
+}
+
+export function validatePanValue(raw: string): {
+  valid: boolean;
+  normalized: string;
+  entityType?: string;
+  error?: string;
+} {
+  const normalized = (raw || "").trim().toUpperCase();
+  if (!normalized) {
+    return { valid: false, normalized, error: "Company PAN is required." };
+  }
+  if (!PAN_RE.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: "Invalid PAN format. Expected 10 characters (e.g. AABCU9603R).",
+    };
+  }
+  const entityChar = normalized[3];
+  const entityType = PAN_ENTITY_TYPES[entityChar] || "Registered Entity";
+  return { valid: true, normalized, entityType };
+}
+
 export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState): Record<string, string> {
   const e: Record<string, string> = {};
   if (stepId === "basic") {
@@ -1026,6 +1098,7 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
     if (websiteErr) e.website = websiteErr;
     const linkedinErr = validateUrlField(f.linkedinUrl, "LinkedIn profile URL");
     if (linkedinErr) e.linkedinUrl = linkedinErr;
+    if (!f.country.trim()) e.country = "Country is required.";
     if (!f.city.trim()) e.city = "City is required.";
     if (!f.state.trim()) e.state = "State is required.";
   } else if (stepId === "profile") {
@@ -1040,7 +1113,23 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
     if (f.model === "CENTRE" && f.expectedStudents.trim() && !isNonNegIntString(f.expectedStudents)) {
       e.expectedStudents = "Expected students must be a whole non-negative number.";
     }
+    if (f.gstRegistered) {
+      if (!f.gstin.trim()) {
+        e.gstin = "GSTIN / Tax Registration No. is required when GST Registered is checked.";
+      } else {
+        const gstCheck = validateGstinValue(f.gstin);
+        if (!gstCheck.valid && gstCheck.error) e.gstin = gstCheck.error;
+      }
+    } else if (f.gstin.trim()) {
+      const gstCheck = validateGstinValue(f.gstin);
+      if (!gstCheck.valid && gstCheck.error) e.gstin = gstCheck.error;
+    }
+    if (f.panNumber.trim()) {
+      const panCheck = validatePanValue(f.panNumber);
+      if (!panCheck.valid && panCheck.error) e.panNumber = panCheck.error;
+    }
   } else if (stepId === "territory") {
+    if (!f.country.trim()) e.country = "Country is required.";
     if (!f.preferredCity.trim()) e.preferredCity = "Preferred city is required.";
     if (!f.preferredState.trim()) e.preferredState = "Preferred state is required.";
     const pinErr = validatePinCodesInput(f.pinCodes, f.country);
