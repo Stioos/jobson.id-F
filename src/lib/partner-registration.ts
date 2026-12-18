@@ -1131,7 +1131,7 @@ export function validatePartnerStep(stepId: PartnerStepId, f: PartnerFormState):
       if (!panCheck.valid && panCheck.error) e.panNumber = panCheck.error;
     }
   } else if (stepId === "territory") {
-    if (!f.country.trim()) e.country = "Country is required.";
+    if (!(f.preferredCountry || f.country || "India").trim()) e.country = "Country is required.";
     if (!f.preferredCity.trim()) e.preferredCity = "Preferred city is required.";
     if (!f.preferredState.trim()) e.preferredState = "Preferred state is required.";
     const pinErr = validatePinCodesInput(f.pinCodes, f.preferredCountry || f.country);

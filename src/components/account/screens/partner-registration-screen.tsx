@@ -1489,7 +1489,7 @@ export function PartnerRegistrationScreen({
       {currentMeta.stepId === "territory" && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <RegistrationField label="Country" required error={showError("country")} htmlFor="p-pcountry" className="md:col-span-2">
+            <RegistrationField label="Country" required htmlFor="p-pcountry" className="md:col-span-2">
               <SearchableCombobox
                 options={COUNTRIES_LIST.map((c) => ({
                   value: c.name,
@@ -1503,7 +1503,6 @@ export function PartnerRegistrationScreen({
                 chevronPosition="left"
                 allowManualEntry
                 manualEntryPlaceholder="Enter country name"
-                className={cn(showError("country") && "border-rose-500")}
               />
             </RegistrationField>
             <RegistrationField label="Preferred State" required error={showError("preferredState")} htmlFor="p-pstate">
